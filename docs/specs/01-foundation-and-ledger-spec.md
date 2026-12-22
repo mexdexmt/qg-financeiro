@@ -1,6 +1,6 @@
 # QG Financeiro — Specification 01: Foundation, Double-Entry Ledger & Core Financial Math
 
-- **Status:** Canonical (M0 / M1 + M2-Ready Pure Math Contracts — Hardened per AppSec Audit `SEC-01`)
+- **Status:** Canonical (M0 Sign-Off `PASS` / M1 Kickoff Locked — Hardened per AppSec Audits `SEC-01` & `SEC-02`)
 - **Owner:** Agent 1 (`domain-architect`)
 - **Consumers:** Agent 2 (`backend-engineer` — `src/`, `db/migrations/`), Agent 3 (`ui-builder`), Agent 4 (`qa-tester`), Agent 5 (`appsec-auditor`), Human Owner (Stage & Security Sign-Off)
 - **Scope:**
@@ -43,13 +43,16 @@
 
 **Business Rules:**
 - **BR-101 (Email Normalization & Uniqueness):** `email` MUST be trimmed and lowercased before storage and lookup. Case-insensitive uniqueness is enforced at the database level.
-- **BR-102 (Password Hashing):** Passwords MUST be at least **12 characters** and at most **128 characters**. Store only a memory-hard password hash (`argon2id` preferred, or Node.js `crypto.scrypt` with per-user 16-byte cryptographic salt and `N >= 65536, r = 8, p = 1` with explicit `maxmem >= 128 MiB`) verified using constant-time comparison (`crypto.timingSafeEqual`). Plaintext passwords MUST never be logged or returned.
-- **BR-103 (Atomic Bootstrap):** Registration MUST run inside a single ACID transaction (`withTransaction`):
-  1. Create `users` record.
-  2. Create default `workspaces` record (`type = 'PERSONAL'`, `default_currency = 'BRL'`, `name = 'Personal HQ'`).
-  3. Create `workspace_members` record (`role = 'OWNER'`, `status = 'ACTIVE'`).
-- **BR-104 (Anti-Enumeration on Login):** Failed login due to unknown email OR wrong password MUST return the exact same `401 Unauthorized` response (`error: "INVALID_CREDENTIALS"`). Perform a dummy password hash verification when the email does not exist to mitigate timing side-channels.
-- **BR-105 (Live RBAC & JWT Pinning):** JWT tokens authenticate identity (`sub = user_id`, `ver = token_version`), use strict algorithm allowlisting (`algorithms: ['HS256']`), have short TTL (`JWT_ACCESS_TTL`, default `15m`), and validate `iss`, `aud`, `iat`, `exp`, and `jti`. Workspace membership, `role`, and `users.token_version` MUST be verified against PostgreSQL on every protected request so revocations, password rotations, and role changes apply immediately.
+- **BR-102 (Password Hashing & Constant-Time Login Verification — `QG-SEC-008`):** Passwords MUST be at least **12 characters** and at most **128 characters**. Store only a memory-hard password hash using Node.js built-in **`crypto.scrypt`** with exact baseline parameters **`N = 65536, r = 8, p = 1, keylen = 64`**, **`maxmem = 128 * 1024 * 1024`** (128 MiB), and a per-user 16-byte cryptographic salt (`crypto.randomBytes(16)`), stored in a self-describing parameter format (e.g., `scrypt$N=65536$r=8$p=1$<salt_hex>$<hash_hex>`). Verify using **`crypto.timingSafeEqual`**. Plaintext passwords MUST never be logged or returned.
+- **BR-103 (Atomic Bootstrap & Self-Hosted Signup Gate — `QG-SEC-005`):**
+  - Controlled by boolean environment variable **`ALLOW_PUBLIC_REGISTRATION`** (default `true` in `development` and `test`; default **`false`** in `production`).
+  - When `ALLOW_PUBLIC_REGISTRATION = false`: registration runs under a transaction-scoped advisory lock (`pg_advisory_xact_lock`) and allows **ONLY the very first bootstrap user** when `users` is empty. Once at least one user exists, `POST /api/v1/auth/register` MUST immediately return **`403 REGISTRATION_DISABLED`** *before* checking email existence (zero user enumeration in self-hosted production mode).
+  - When registration is allowed, run inside a single ACID transaction (`withTransaction`):
+    1. Create `users` record (`token_version = 1`).
+    2. Create default `workspaces` record (`type = 'PERSONAL'`, `default_currency = 'BRL'`, `name = 'Personal HQ'`).
+    3. Create `workspace_members` record (`role = 'OWNER'`, `status = 'ACTIVE'`).
+- **BR-104 (Anti-Enumeration on Login):** Failed login due to unknown email OR wrong password MUST return the exact same `401 Unauthorized` response (`error: "INVALID_CREDENTIALS"`). When the email is not found, the handler MUST still run `scrypt` (`N=65536, r=8, p=1, keylen=64`) against a precomputed dummy hash before returning `401` to neutralize timing side-channels.
+- **BR-105 (Live RBAC, `token_version` & JWT Pinning — `QG-SEC-008`):** JWT tokens authenticate identity with claims `{ sub: user_id, ver: token_version, iss: 'qg-financeiro', aud: 'qg-financeiro-api', iat, exp, jti }`, MUST pin verification strictly to **`algorithms: ['HS256']`** (rejecting `alg: none` or mismatched algorithms), and use short TTL (`JWT_ACCESS_TTL`, default `15m` / `900` seconds). Every authenticated request MUST verify live `users.token_version === jwt.ver` in PostgreSQL (`401 UNAUTHORIZED` on mismatch), and every workspace-scoped request MUST verify live `workspace_members` (`status = 'ACTIVE'` and `role`) in PostgreSQL so revocations, password rotations, and role changes take effect immediately.
 - **BR-106 (Family Extensibility Roles):**
   - `OWNER`: Full read/write access to workspace settings, member management (Phase 2), all `SHARED` records, and their own `PRIVATE` records.
   - `PARTNER`: Read/write access to all `SHARED` financial records and their own `PRIVATE` records. Cannot delete the workspace or demote/remove an `OWNER`.
@@ -66,6 +69,8 @@
 - **US-105 (Post Balanced Transaction):** As an `OWNER` or `PARTNER`, I can post a balanced double-entry transaction with an `Idempotency-Key` so that transfers, income receipts, expenses, credit card charges, and statement payments are atomically recorded with zero-sum integrity.
 - **US-106 (Reverse a Transaction):** As an `OWNER` or `PARTNER`, I can correct a previously posted transaction by posting an explicit reversal transaction referencing `reversal_of_transaction_id`, preserving full auditability.
 - **US-107 (Query Account Balance):** As an authorized workspace member, I can query an account's current (or historical `as_of`) balance computed directly from `ledger_entries`.
+- **US-108 (List Visible Accounts):** As an authorized workspace member (`OWNER`, `PARTNER`, `VIEWER`), I can list accounts in a workspace filtered by optional `type`, `visibility`, or archive status, seeing only `SHARED` accounts and my own `PRIVATE` accounts.
+- **US-109 (List Visible Transactions):** As an authorized workspace member (`OWNER`, `PARTNER`, `VIEWER`), I can retrieve a paginated list of posted ledger transactions (with nested entries) in a workspace filtered by optional `account_id`, date range, or `visibility`, seeing only `SHARED` transactions and my own `PRIVATE` transactions.
 
 **Business Rules:**
 - **BR-108 (Signed Double-Entry Sign Convention):** `ledger_entries.amount_cents` is signed:
@@ -87,13 +92,14 @@
   - First request with `(workspace_id, owner_user_id, idempotency_key)`: persist transaction and return `201 Created`.
   - Replay with same `(workspace_id, owner_user_id, idempotency_key)` and identical `request_hash`: return `200 OK` with header `Idempotency-Replayed: true` and the exact originally persisted transaction payload.
   - Replay with same `(workspace_id, owner_user_id, idempotency_key)` and different `request_hash`: return `409 Conflict` (`IDEMPOTENCY_KEY_CONFLICT`).
-- **BR-113 (Explicit Reversals Only — No Reversal Chains):**
+- **BR-113 (Explicit Reversals Only — Exact Visibility Parity & No Reversal Chains):**
   - Posted `ledger_transactions` and `ledger_entries` MUST NEVER be modified or deleted.
   - When `reversal_of_transaction_id` is supplied:
-    1. Target transaction must exist in the same `workspace_id` and be accessible to the caller (if target is `PRIVATE`, reversal MUST also be `PRIVATE` and owned by the same `owner_user_id`).
-    2. Target transaction must NOT already have a reversal (enforced by a unique partial index; duplicate reversal returns `409 TRANSACTION_ALREADY_REVERSED`).
-    3. Submitted `entries` MUST exactly negate the target transaction's entries (same multiset of `(account_id, -amount_cents)`), otherwise return `422 INVALID_REVERSAL_ENTRIES`.
-    4. Target transaction MUST NOT itself be a reversal (`target.reversal_of_transaction_id IS NULL`); reversal-of-reversal chains are rejected at both API (`422`) and PostgreSQL trigger layers (`QG-SEC-006`).
+    1. Target transaction must exist in the same `workspace_id` and be accessible to the caller.
+    2. **Exact Visibility Parity (`QG-SEC-018`):** `NEW.visibility` MUST equal `target.visibility` (a `SHARED` transaction MUST be reversed as `SHARED`, never hidden as `PRIVATE`; a `PRIVATE` transaction MUST be reversed as `PRIVATE` by the same `owner_user_id`), enforced at both API (`422 VISIBILITY_MISMATCH`) and PostgreSQL trigger layers.
+    3. Target transaction must NOT already have a reversal (enforced by a unique partial index; duplicate reversal returns `409 TRANSACTION_ALREADY_REVERSED`).
+    4. Submitted `entries` MUST exactly negate the target transaction's entries (same multiset of `(account_id, -amount_cents)`), otherwise return `422 INVALID_REVERSAL_ENTRIES`.
+    5. Target transaction MUST NOT itself be a reversal (`target.reversal_of_transaction_id IS NULL`); reversal-of-reversal chains are rejected at both API (`422 REVERSAL_OF_REVERSAL_FORBIDDEN`) and PostgreSQL trigger layers (`QG-SEC-006`).
 
 ---
 
@@ -382,8 +388,8 @@ Every invariant below MUST have automated Jest tests (unit, property-based / edg
 | **INV-02** | Ledger Entry Count & Bounds | Every committed `ledger_transaction` has `2 <= COUNT(entries) <= 50`, every entry satisfies `amount_cents !== 0`, and zero-entry orphan transactions are rejected at `COMMIT` by PostgreSQL (`QG-SEC-006`, `QG-SEC-009`). |
 | **INV-03** | Single-Currency Double-Entry Zero-Sum | For every `ledger_transaction` $T$: all entries share one `currency` (enforced via composite FK) and $\sum_{e \in T} e.\text{amount\_cents} = 0$ (verified in `assertBalancedEntries` and non-quadratic per-transaction deferred PostgreSQL trigger). |
 | **INV-04** | Workspace Trial Balance | Across all posted entries in any workspace $W$ and currency $C$ at any point in time $t$: $\sum_{a \in W_C} \text{signed\_balance\_cents}(a, t) = 0$. |
-| **INV-05** | Ledger Immutability & Sealing | `UPDATE` and `DELETE` on `ledger_entries` and `ledger_transactions` MUST fail at both API and database trigger layers, and no new `ledger_entries` may be appended to an already-committed transaction (`created_xid <> pg_current_xact_id()`). |
-| **INV-06** | Exact Reversal Cancellation (No Chains) | If $T_{\text{rev}}$ reverses $T$, then for every account $a$: $\Delta(a, T) + \Delta(a, T_{\text{rev}}) = 0$, no second transaction may set `reversal_of_transaction_id = T.id`, and no transaction may reverse $T_{\text{rev}}$ (enforced at both API and DB trigger layers). |
+| **INV-05** | Ledger Immutability & Sealing | `UPDATE` and `DELETE` on `ledger_entries` and `ledger_transactions` MUST fail at both API and database trigger layers, `fn_validate_ledger_transaction_insert` unconditionally stamps `NEW.created_xid := pg_current_xact_id()` (`QG-SEC-018`), and no new `ledger_entries` may be appended to an already-committed transaction (`created_xid <> pg_current_xact_id()`). |
+| **INV-06** | Exact Reversal Cancellation (Visibility Parity & No Chains) | If $T_{\text{rev}}$ reverses $T$, then for every account $a$: $\Delta(a, T) + \Delta(a, T_{\text{rev}}) = 0$, $T_{\text{rev}}.\text{visibility} = T.\text{visibility}$ (`QG-SEC-018`, plus matching `owner_user_id` if `PRIVATE`), no second transaction may set `reversal_of_transaction_id = T.id`, and no transaction may reverse $T_{\text{rev}}$ (enforced at both API and DB trigger layers). |
 | **INV-07** | User-Scoped Idempotency Atomicity | Replaying `POST /api/v1/transactions` with the same `(workspace_id, owner_user_id, Idempotency-Key)` and identical canonical payload creates **0 additional rows** and returns the original transaction (`200 OK`, `Idempotency-Replayed: true`). Reusing the key with a modified payload fails with `409 Conflict`. Distinct members in a `FAMILY` workspace using the same `Idempotency-Key` NEVER collide or leak `PRIVATE` transactions (`QG-SEC-004`). |
 | **INV-08** | Installment Exact Sum | For all valid `(totalCents, n, strategy)`: $\sum_{i=0}^{n-1} \text{splitInstallments}(\text{totalCents}, n, \text{strategy})[i] = \text{totalCents}$ and `length === n`. |
 | **INV-09** | Installment Penny Fairness | For all valid `(totalCents, n, strategy)`: $\max(P) - \min(P) \le 1$ cent, and all elements are non-negative safe integers. |
@@ -577,8 +583,12 @@ erDiagram
 ### 3.2 PostgreSQL 16 DDL Sketch
 
 > **Implementation Notes for Agent 2 (`backend-engineer` — `db/migrations/`):**
-> - Split into ordered migrations (e.g., `001_auth_and_workspaces.sql`, `002_accounts_and_ledger.sql`, `003_credit_cards_and_installments.sql`, `004_buckets_and_goals.sql`).
-> - **Least-Privilege Runtime Role (`QG-SEC-003`):** Run migrations with a migration/owner role, while the Node.js API connects via a dedicated non-superuser role (`qg_app` — `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) granted **only `SELECT, INSERT`** on `ledger_transactions` and `ledger_entries` (revoking `UPDATE`, `DELETE`, `TRUNCATE`).
+> - **Baseline Migration (`001_initial_schema.sql`):** Already applied in M0 with all 12 tables, `users.token_version INTEGER NOT NULL DEFAULT 1 CHECK (token_version >= 1)` (no duplicate `ADD COLUMN` needed in M1), least-privilege `qg_app` grants (`QG-SEC-003`), and column-scoped `ON DELETE SET NULL (column)` on `savings_goals`.
+> - **Mandatory M1 Hardening Migration (`002_m1_security_hardening.sql`):** Before M1 exit, apply a forward SQL migration covering:
+>   1. **`QG-SEC-017` (`SET search_path`):** Replace all 6 PL/pgSQL trigger functions (`fn_prevent_ledger_mutation`, `fn_validate_ledger_transaction_insert`, `fn_validate_ledger_entry_insert`, `fn_assert_ledger_transaction_balanced`, `fn_validate_credit_card_account`, `fn_guard_account_type_for_credit_cards`) adding `SET search_path = pg_catalog, public` and explicit `public.` table qualification.
+>   2. **`QG-SEC-018` (Reversal Visibility Parity & Forced `created_xid`):** In `fn_validate_ledger_transaction_insert()`, unconditionally assign `NEW.created_xid := pg_current_xact_id();` and enforce `NEW.visibility = v_target.visibility` (rejecting both `PRIVATE` reversals of `SHARED` transactions and `SHARED` reversals of `PRIVATE` transactions; if `PRIVATE`, also require `NEW.owner_user_id = v_target.owner_user_id`).
+>   3. **`QG-SEC-020` (`installment_plans.purchase_date` & Account Visibility/Owner Guard):** Add `CHECK (purchase_date BETWEEN DATE '1970-01-01' AND DATE '2100-12-31')` on `installment_plans`, and extend `fn_guard_account_type_for_credit_cards()` (trigger on `BEFORE UPDATE OF type, visibility, owner_user_id ON public.accounts`) so `visibility` and `owner_user_id` cannot drift out of sync with linked `credit_cards` or mutate once `ledger_entries` reference the account.
+> - **Least-Privilege Runtime Role (`QG-SEC-003`):** Run migrations with `qg_migrator`, while the Node.js API connects via `qg_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) granted **only `SELECT, INSERT`** on `ledger_transactions` and `ledger_entries` (revoking `UPDATE`, `DELETE`, `TRUNCATE`, and `schema_migrations`).
 > - PostgreSQL 16 includes `gen_random_uuid()` and `pg_current_xact_id()` (`xid8`) natively (no extensions required).
 > - **`pg` Driver `BIGINT` Boundary Rule:** Node `pg` returns `BIGINT` columns as strings by default to prevent precision loss. Parse monetary `BIGINT` strings via `BigInt(raw)` and verify `val >= BigInt(Number.MIN_SAFE_INTEGER) && val <= BigInt(Number.MAX_SAFE_INTEGER)` before converting to JS `number`.
 
@@ -717,36 +727,46 @@ CREATE TABLE ledger_entries (
 CREATE INDEX idx_ledger_entries_account_tx ON ledger_entries (account_id, transaction_id);
 CREATE INDEX idx_ledger_entries_tx ON ledger_entries (transaction_id);
 
--- Immutability guards: ledger_transactions and ledger_entries are strictly append-only
-CREATE OR REPLACE FUNCTION fn_prevent_ledger_mutation()
-RETURNS TRIGGER AS $$
+-- Immutability guards: ledger_transactions and ledger_entries are strictly append-only (QG-SEC-017)
+CREATE OR REPLACE FUNCTION public.fn_prevent_ledger_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only; post a reversal transaction instead', TG_TABLE_NAME
     USING ERRCODE = 'check_violation';
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE TRIGGER trg_ledger_transactions_immutable
-  BEFORE UPDATE OR DELETE ON ledger_transactions
+  BEFORE UPDATE OR DELETE ON public.ledger_transactions
   FOR EACH ROW
-  EXECUTE FUNCTION fn_prevent_ledger_mutation();
+  EXECUTE FUNCTION public.fn_prevent_ledger_mutation();
 
 CREATE TRIGGER trg_ledger_entries_immutable
-  BEFORE UPDATE OR DELETE ON ledger_entries
+  BEFORE UPDATE OR DELETE ON public.ledger_entries
   FOR EACH ROW
-  EXECUTE FUNCTION fn_prevent_ledger_mutation();
+  EXECUTE FUNCTION public.fn_prevent_ledger_mutation();
 
--- Guard reversal integrity at INSERT time (QG-SEC-006):
--- blocks reversal-of-reversal chains, currency mismatches, and cross-user PRIVATE reversals
-CREATE OR REPLACE FUNCTION fn_validate_ledger_transaction_insert()
-RETURNS TRIGGER AS $$
+-- Guard transaction sealing & reversal integrity at INSERT time (QG-SEC-006, QG-SEC-017, QG-SEC-018):
+-- unconditionally stamps created_xid, blocks reversal-of-reversal chains, currency mismatches,
+-- PRIVATE reversals of SHARED transactions, and cross-user PRIVATE reversals
+CREATE OR REPLACE FUNCTION public.fn_validate_ledger_transaction_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 DECLARE
   v_target RECORD;
 BEGIN
+  -- Always enforce server-assigned transaction ID; caller cannot spoof created_xid (QG-SEC-018)
+  NEW.created_xid := pg_current_xact_id();
+
   IF NEW.reversal_of_transaction_id IS NOT NULL THEN
     SELECT id, reversal_of_transaction_id, currency, visibility, owner_user_id
       INTO v_target
-      FROM ledger_transactions
+      FROM public.ledger_transactions
      WHERE id = NEW.reversal_of_transaction_id
        AND workspace_id = NEW.workspace_id;
 
@@ -768,9 +788,15 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
 
-    IF v_target.visibility = 'PRIVATE'
-       AND (NEW.visibility <> 'PRIVATE' OR NEW.owner_user_id <> v_target.owner_user_id) THEN
-      RAISE EXCEPTION 'reversal of PRIVATE transaction % must be PRIVATE and owned by the same user',
+    -- Exact visibility parity: blocks PRIVATE reversal of SHARED tx AND SHARED reversal of PRIVATE tx (QG-SEC-018)
+    IF NEW.visibility <> v_target.visibility THEN
+      RAISE EXCEPTION 'reversal visibility (%) must match target transaction visibility (%)',
+        NEW.visibility, v_target.visibility
+        USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF v_target.visibility = 'PRIVATE' AND NEW.owner_user_id <> v_target.owner_user_id THEN
+      RAISE EXCEPTION 'reversal of PRIVATE transaction % must be owned by the same user',
         NEW.reversal_of_transaction_id
         USING ERRCODE = 'check_violation';
     END IF;
@@ -778,23 +804,26 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE TRIGGER trg_ledger_transactions_validate
-  BEFORE INSERT ON ledger_transactions
+  BEFORE INSERT ON public.ledger_transactions
   FOR EACH ROW
-  EXECUTE FUNCTION fn_validate_ledger_transaction_insert();
+  EXECUTE FUNCTION public.fn_validate_ledger_transaction_insert();
 
--- Guard entry visibility, owner isolation, non-archived accounts, and transaction sealing (QG-SEC-006)
-CREATE OR REPLACE FUNCTION fn_validate_ledger_entry_insert()
-RETURNS TRIGGER AS $$
+-- Guard entry visibility, owner isolation, non-archived accounts, and transaction sealing (QG-SEC-006, QG-SEC-017)
+CREATE OR REPLACE FUNCTION public.fn_validate_ledger_entry_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 DECLARE
   v_tx   RECORD;
   v_acct RECORD;
 BEGIN
   SELECT workspace_id, owner_user_id, visibility, currency, created_xid
     INTO v_tx
-    FROM ledger_transactions
+    FROM public.ledger_transactions
    WHERE id = NEW.transaction_id;
 
   IF NOT FOUND THEN
@@ -810,7 +839,7 @@ BEGIN
 
   SELECT workspace_id, owner_user_id, visibility, currency, is_archived
     INTO v_acct
-    FROM accounts
+    FROM public.accounts
    WHERE id = NEW.account_id;
 
   IF NOT FOUND THEN
@@ -836,26 +865,29 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE TRIGGER trg_ledger_entries_validate
-  BEFORE INSERT ON ledger_entries
+  BEFORE INSERT ON public.ledger_entries
   FOR EACH ROW
-  EXECUTE FUNCTION fn_validate_ledger_entry_insert();
+  EXECUTE FUNCTION public.fn_validate_ledger_entry_insert();
 
--- Non-quadratic O(N) deferred double-entry check (QG-SEC-006 & QG-SEC-009):
+-- Non-quadratic O(N) deferred double-entry check (QG-SEC-006, QG-SEC-009, QG-SEC-017):
 -- Placed on ledger_transactions (1 row per transaction) so it runs ONCE per transaction at COMMIT,
 -- preventing BOTH O(N^2) per-entry scans AND 0-entry orphan transactions.
--- Paired with created_xid sealing above, committed transactions remain permanently balanced.
-CREATE OR REPLACE FUNCTION fn_assert_ledger_transaction_balanced()
-RETURNS TRIGGER AS $$
+-- Paired with forced created_xid sealing above, committed transactions remain permanently balanced.
+CREATE OR REPLACE FUNCTION public.fn_assert_ledger_transaction_balanced()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 DECLARE
   v_count INTEGER;
   v_sum   BIGINT;
 BEGIN
   SELECT COUNT(*), COALESCE(SUM(amount_cents), 0)
     INTO v_count, v_sum
-    FROM ledger_entries
+    FROM public.ledger_entries
    WHERE transaction_id = NEW.id;
 
   IF v_count < 2 OR v_count > 50 THEN
@@ -872,13 +904,13 @@ BEGIN
 
   RETURN NULL;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE CONSTRAINT TRIGGER trg_ledger_transactions_balanced
-  AFTER INSERT ON ledger_transactions
+  AFTER INSERT ON public.ledger_transactions
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW
-  EXECUTE FUNCTION fn_assert_ledger_transaction_balanced();
+  EXECUTE FUNCTION public.fn_assert_ledger_transaction_balanced();
 
 -- ============================================================================
 -- 3. CREDIT CARDS, STATEMENTS & INSTALLMENTS (M2-Ready Schema)
@@ -907,16 +939,19 @@ CREATE TABLE credit_cards (
     ON DELETE RESTRICT
 );
 
--- Enforce that credit_cards.liability_account_id ALWAYS references a LIABILITY account (QG-SEC-006)
+-- Enforce that credit_cards.liability_account_id ALWAYS references a LIABILITY account (QG-SEC-006, QG-SEC-017)
 -- and respects PRIVATE account ownership/visibility boundaries
-CREATE OR REPLACE FUNCTION fn_validate_credit_card_account()
-RETURNS TRIGGER AS $$
+CREATE OR REPLACE FUNCTION public.fn_validate_credit_card_account()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 DECLARE
   v_acct RECORD;
 BEGIN
   SELECT type, visibility, owner_user_id, is_archived
     INTO v_acct
-    FROM accounts
+    FROM public.accounts
    WHERE id = NEW.liability_account_id
      AND workspace_id = NEW.workspace_id;
 
@@ -941,33 +976,55 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE TRIGGER trg_credit_cards_validate_account
   BEFORE INSERT OR UPDATE OF liability_account_id, workspace_id, currency, visibility, owner_user_id
-  ON credit_cards
+  ON public.credit_cards
   FOR EACH ROW
-  EXECUTE FUNCTION fn_validate_credit_card_account();
+  EXECUTE FUNCTION public.fn_validate_credit_card_account();
 
--- Prevent mutating accounts.type away from LIABILITY while referenced by credit_cards
-CREATE OR REPLACE FUNCTION fn_guard_account_type_for_credit_cards()
-RETURNS TRIGGER AS $$
+-- Prevent mutating accounts.type, visibility, or owner_user_id in ways that break
+-- linked credit_cards or historical ledger visibility integrity (QG-SEC-006, QG-SEC-017, QG-SEC-020)
+CREATE OR REPLACE FUNCTION public.fn_guard_account_type_for_credit_cards()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
 BEGIN
   IF OLD.type = 'LIABILITY' AND NEW.type <> 'LIABILITY' THEN
-    IF EXISTS (SELECT 1 FROM credit_cards WHERE liability_account_id = OLD.id) THEN
+    IF EXISTS (SELECT 1 FROM public.credit_cards WHERE liability_account_id = OLD.id) THEN
       RAISE EXCEPTION 'cannot change account % type from LIABILITY while linked to a credit card', OLD.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  IF NEW.visibility <> OLD.visibility OR NEW.owner_user_id <> OLD.owner_user_id THEN
+    IF EXISTS (
+      SELECT 1
+        FROM public.credit_cards cc
+       WHERE cc.liability_account_id = OLD.id
+         AND NEW.visibility = 'PRIVATE'
+         AND (cc.visibility <> 'PRIVATE' OR cc.owner_user_id <> NEW.owner_user_id)
+    ) THEN
+      RAISE EXCEPTION 'cannot change account % visibility/owner in conflict with linked credit card', OLD.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.ledger_entries WHERE account_id = OLD.id) THEN
+      RAISE EXCEPTION 'cannot mutate visibility or owner_user_id on account % once ledger entries exist', OLD.id
         USING ERRCODE = 'check_violation';
     END IF;
   END IF;
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 CREATE TRIGGER trg_accounts_guard_credit_card_type
-  BEFORE UPDATE OF type ON accounts
+  BEFORE UPDATE OF type, visibility, owner_user_id ON public.accounts
   FOR EACH ROW
-  EXECUTE FUNCTION fn_guard_account_type_for_credit_cards();
+  EXECUTE FUNCTION public.fn_guard_account_type_for_credit_cards();
 
 CREATE TABLE card_statements (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1000,7 +1057,7 @@ CREATE TABLE installment_plans (
   credit_card_id      UUID NOT NULL,
   idempotency_key     TEXT NOT NULL CHECK (char_length(idempotency_key) BETWEEN 1 AND 128),
   description         TEXT NOT NULL CHECK (char_length(trim(description)) BETWEEN 1 AND 255),
-  purchase_date       DATE NOT NULL,
+  purchase_date       DATE NOT NULL CHECK (purchase_date BETWEEN DATE '1970-01-01' AND DATE '2100-12-31'),
   total_cents         BIGINT NOT NULL CHECK (total_cents > 0),
   installment_count   SMALLINT NOT NULL CHECK (installment_count BETWEEN 1 AND 120),
   remainder_strategy  TEXT NOT NULL DEFAULT 'FIRST' CHECK (remainder_strategy IN ('FIRST', 'LAST')),
@@ -1090,14 +1147,15 @@ CREATE TABLE savings_goals (
   status                TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ACHIEVED', 'PAUSED', 'ARCHIVED')),
   created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- PostgreSQL 15+ column-scoped ON DELETE SET NULL preserves NOT NULL workspace_id (synced with 001_initial_schema.sql / QG-SEC-020)
   CONSTRAINT fk_savings_goals_bucket_workspace
     FOREIGN KEY (allocation_bucket_id, workspace_id)
     REFERENCES allocation_buckets (id, workspace_id)
-    ON DELETE SET NULL,
+    ON DELETE SET NULL (allocation_bucket_id),
   CONSTRAINT fk_savings_goals_account_workspace
     FOREIGN KEY (linked_account_id, workspace_id)
     REFERENCES accounts (id, workspace_id)
-    ON DELETE SET NULL
+    ON DELETE SET NULL (linked_account_id)
 );
 
 CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, visibility, status);
@@ -1112,7 +1170,11 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 - **Base URL:** `/` (health probes) and `/api/v1` (versioned business API).
 - **Content-Type:** `application/json; charset=utf-8` (JSON body limit: `100kb` per `src/app.ts`).
 - **Response Security Headers:** All `/api/v1/*` routes MUST return `Cache-Control: no-store` and `Pragma: no-cache` so browsers and proxies never cache financial PII or balances.
-- **Rate Limiting:** Auth endpoints (`/api/v1/auth/register`, `/api/v1/auth/login`) and mutating `/api/v1/*` routes MUST enforce layered rate limiting returning `429 TOO_MANY_REQUESTS` when exceeded.
+- **Rate Limiting (`QG-SEC-005`):** Rate limiters MUST execute *before* password KDF (`scrypt`) verification and return **`429 Too Many Requests`** with header **`Retry-After: <seconds>`** (integer `>= 1`) and envelope `{ "error": "RATE_LIMIT_EXCEEDED", "message": "Too many requests; please try again later" }`:
+  - `POST /api/v1/auth/register`: **5 requests / 15 minutes** per client IP (`req.ip`, respecting `TRUST_PROXY_HOPS`).
+  - `POST /api/v1/auth/login`: **10 requests / 15 minutes** per client IP AND **10 requests / 15 minutes** per normalized `(ip, email)` or `email` bucket.
+  - Authenticated `/api/v1/*` routes: **120 requests / 1 minute** per authenticated user (IP fallback).
+  - Limits MAY be overridden via env in `test` for deterministic rate-limit integration tests.
 - **Money in JSON:** Integer numbers only (`amount_cents`, `balance_cents`, `signed_balance_cents`). Clients MUST NEVER transmit formatted strings or decimals for cents.
 - **Dates in JSON:**
   - Calendar dates (`effective_date`, `as_of`): ISO-8601 date `'YYYY-MM-DD'`.
@@ -1138,9 +1200,11 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 | `POST` | `/api/v1/auth/register` | M1 | Public | N/A | Unique email | `201 Created` |
 | `POST` | `/api/v1/auth/login` | M1 | Public | N/A | Stateless | `200 OK` |
 | `GET` | `/api/v1/workspaces/me` | M1 | Bearer JWT | Any active member | Safe / Read | `200 OK` |
+| `GET` | `/api/v1/accounts` | M1 | Bearer JWT | `OWNER`, `PARTNER`, `VIEWER` (+ visibility filter) | Safe / Read | `200 OK` |
 | `POST` | `/api/v1/accounts` | M1 | Bearer JWT | `OWNER`, `PARTNER` | Unique name/scope | `201 Created` |
-| `POST` | `/api/v1/transactions` | M1 | Bearer JWT | `OWNER`, `PARTNER` | **Required `Idempotency-Key` header** | `201 Created` / `200 OK` (replay) |
 | `GET` | `/api/v1/accounts/:accountId/balance` | M1 | Bearer JWT | `OWNER`, `PARTNER`, `VIEWER` (+ visibility check) | Safe / Read | `200 OK` |
+| `GET` | `/api/v1/transactions` | M1 | Bearer JWT | `OWNER`, `PARTNER`, `VIEWER` (+ visibility filter) | Safe / Read | `200 OK` |
+| `POST` | `/api/v1/transactions` | M1 | Bearer JWT | `OWNER`, `PARTNER` | **Required `Idempotency-Key` header** | `201 Created` / `200 OK` (replay) |
 
 ---
 
@@ -1181,6 +1245,11 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 ```
 
 #### 4.3.3 `POST /api/v1/auth/register`
+- **Self-Hosted Signup Gate (`ALLOW_PUBLIC_REGISTRATION` — `QG-SEC-005`):**
+  - Default `true` in `development`/`test`; default **`false`** in `production`.
+  - When `ALLOW_PUBLIC_REGISTRATION = false`: permits **ONLY** the very first bootstrap user when `users` is empty (guarded by `pg_advisory_xact_lock` inside `withTransaction`). For every subsequent call, MUST return **`403 REGISTRATION_DISABLED`** *before* inspecting whether `email` already exists (strict zero email enumeration on self-hosted instances).
+  - When `ALLOW_PUBLIC_REGISTRATION = true` (dev/test/open-signup mode): duplicate normalized email returns **`409 EMAIL_ALREADY_REGISTERED`**.
+- **Rate Limit:** 5 requests / 15 minutes per client IP (`429 RATE_LIMIT_EXCEEDED` + `Retry-After` header).
 - **Request:**
 ```json
 {
@@ -1210,9 +1279,15 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
   }
 }
 ```
-- **Error Responses:** `400 VALIDATION_ERROR` (weak password `< 12` chars, invalid email), `409 EMAIL_ALREADY_REGISTERED`.
+- **Error Responses:**
+  - `400 VALIDATION_ERROR` (weak password `< 12` or `> 128` chars, invalid email, invalid display name)
+  - `403 REGISTRATION_DISABLED` (`ALLOW_PUBLIC_REGISTRATION=false` and initial bootstrap user already exists — returned without checking email existence)
+  - `409 EMAIL_ALREADY_REGISTERED` (only when `ALLOW_PUBLIC_REGISTRATION=true` and email already exists)
+  - `429 RATE_LIMIT_EXCEEDED` (includes `Retry-After` header)
 
 #### 4.3.4 `POST /api/v1/auth/login`
+- **Rate Limit (`QG-SEC-005`):** 10 requests / 15 minutes per client IP AND per normalized email bucket (`429 RATE_LIMIT_EXCEEDED` + `Retry-After` header), evaluated before `scrypt` verification.
+- **Constant-Time Verification (`QG-SEC-008`):** Executes `crypto.scrypt` (`N=65536, r=8, p=1, keylen=64, maxmem=128 MiB`) + `crypto.timingSafeEqual`; when `email` is unknown, runs `scrypt` against a precomputed dummy hash before returning `401`.
 - **Request:**
 ```json
 {
@@ -1233,7 +1308,7 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
   }
 }
 ```
-- **Error Responses:** `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`.
+- **Error Responses:** `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS`, `429 RATE_LIMIT_EXCEEDED` (with `Retry-After` header).
 
 #### 4.3.5 `GET /api/v1/workspaces/me`
 - **Headers:** `Authorization: Bearer <access_token>`
@@ -1255,7 +1330,38 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 ```
 - **Error Responses:** `401 UNAUTHORIZED` (missing/expired/invalid JWT).
 
-#### 4.3.6 `POST /api/v1/accounts`
+#### 4.3.6 `GET /api/v1/accounts`
+- **Headers:** `Authorization: Bearer <access_token>`
+- **Query Parameters:**
+  - `workspace_id` (**required** UUID): target workspace (`404 WORKSPACE_NOT_FOUND` if caller is not an `ACTIVE` member).
+  - `type` (optional): `'ASSET' | 'LIABILITY' | 'INCOME' | 'EXPENSE' | 'EQUITY'`.
+  - `visibility` (optional): `'PRIVATE' | 'SHARED'`.
+  - `include_archived` (optional `'true' | 'false'`, default `'false'`).
+- **Visibility Rule:** Strictly filters to `(visibility = 'SHARED' OR (visibility = 'PRIVATE' AND owner_user_id = auth.userId))`. Never leaks another member's `PRIVATE` accounts (even to a `FAMILY` `OWNER`). Ordered deterministically by `type ASC, name ASC, id ASC`.
+- **Response `200 OK`:**
+```json
+{
+  "workspace_id": "22222222-2222-4222-8222-222222222222",
+  "accounts": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "workspace_id": "22222222-2222-4222-8222-222222222222",
+      "owner_user_id": "11111111-1111-4111-8111-111111111111",
+      "name": "Conta Corrente Principal",
+      "type": "ASSET",
+      "subtype": "CHECKING",
+      "currency": "BRL",
+      "visibility": "PRIVATE",
+      "is_archived": false,
+      "created_at": "2026-03-15T12:01:00.000Z"
+    }
+  ],
+  "count": 1
+}
+```
+- **Error Responses:** `400 VALIDATION_ERROR` (missing/invalid `workspace_id` or filter enum), `401 UNAUTHORIZED`, `404 WORKSPACE_NOT_FOUND`.
+
+#### 4.3.7 `POST /api/v1/accounts`
 - **Headers:** `Authorization: Bearer <access_token>`
 - **Request:**
 ```json
@@ -1285,7 +1391,82 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 ```
 - **Error Responses:** `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 INSUFFICIENT_ROLE` (e.g., `VIEWER`), `404 WORKSPACE_NOT_FOUND` (non-member or unknown workspace), `409 ACCOUNT_NAME_CONFLICT`.
 
-#### 4.3.7 `POST /api/v1/transactions`
+#### 4.3.8 `GET /api/v1/accounts/:accountId/balance`
+- **Headers:** `Authorization: Bearer <access_token>`
+- **Query Parameters:**
+  - `as_of` (optional): strict `YYYY-MM-DD` (includes posted transactions with `effective_date <= as_of`).
+- **Response `200 OK`:**
+```json
+{
+  "account_id": "33333333-3333-4333-8333-333333333333",
+  "workspace_id": "22222222-2222-4222-8222-222222222222",
+  "name": "Conta Corrente Principal",
+  "type": "ASSET",
+  "currency": "BRL",
+  "normal_side": "DEBIT",
+  "balance_cents": 465000,
+  "signed_balance_cents": 465000,
+  "entry_count": 2,
+  "as_of": null,
+  "computed_at": "2026-03-15T12:05:00.000Z"
+}
+```
+- **Error Responses:** `400 VALIDATION_ERROR` (invalid UUID or invalid `as_of` date), `401 UNAUTHORIZED`, `404 ACCOUNT_NOT_FOUND` (unknown, cross-workspace, or another member's `PRIVATE` account).
+
+#### 4.3.9 `GET /api/v1/transactions`
+- **Headers:** `Authorization: Bearer <access_token>`
+- **Query Parameters:**
+  - `workspace_id` (**required** UUID): target workspace (`404 WORKSPACE_NOT_FOUND` if caller is not an `ACTIVE` member).
+  - `account_id` (optional UUID): filters to transactions touching `account_id`. If `account_id` does not exist in `workspace_id` or belongs to another member as `PRIVATE`, returns `404 ACCOUNT_NOT_FOUND` (zero BOLA oracle).
+  - `from_date` (optional strict `YYYY-MM-DD`): inclusive `effective_date >= from_date`.
+  - `to_date` (optional strict `YYYY-MM-DD`): inclusive `effective_date <= to_date` (returns `400 VALIDATION_ERROR` if `from_date > to_date`).
+  - `visibility` (optional): `'PRIVATE' | 'SHARED'`.
+  - `limit` (optional integer, default `20`, range `1..100`).
+  - `offset` (optional integer, default `0`, min `0`).
+- **Visibility & Ordering Rule:** Strictly filters to `(visibility = 'SHARED' OR (visibility = 'PRIVATE' AND owner_user_id = auth.userId))`. Ordered deterministically by `effective_date DESC, created_at DESC, id DESC`, with each transaction's nested `entries` ordered by `id ASC`.
+- **Response `200 OK`:**
+```json
+{
+  "workspace_id": "22222222-2222-4222-8222-222222222222",
+  "transactions": [
+    {
+      "id": "55555555-5555-4555-8555-555555555555",
+      "workspace_id": "22222222-2222-4222-8222-222222222222",
+      "owner_user_id": "11111111-1111-4111-8111-111111111111",
+      "idempotency_key": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+      "currency": "BRL",
+      "effective_date": "2026-03-15",
+      "description": "Supermercado mensal",
+      "visibility": "PRIVATE",
+      "reversal_of_transaction_id": null,
+      "created_at": "2026-03-15T12:02:00.000Z",
+      "entries": [
+        {
+          "id": "66666666-6666-4666-8666-666666666666",
+          "account_id": "44444444-4444-4444-8444-444444444444",
+          "amount_cents": 35000,
+          "memo": "Alimentação"
+        },
+        {
+          "id": "77777777-7777-4777-8777-777777777777",
+          "account_id": "33333333-3333-4333-8333-333333333333",
+          "amount_cents": -35000,
+          "memo": "Pix débito"
+        }
+      ]
+    }
+  ],
+  "pagination": {
+    "limit": 20,
+    "offset": 0,
+    "total": 1,
+    "has_more": false
+  }
+}
+```
+- **Error Responses:** `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `404 WORKSPACE_NOT_FOUND`, `404 ACCOUNT_NOT_FOUND`.
+
+#### 4.3.10 `POST /api/v1/transactions`
 - **Headers:**
   - `Authorization: Bearer <access_token>`
   - `Idempotency-Key: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d` (required; unique per `(workspace_id, owner_user_id, Idempotency-Key)`)
@@ -1353,32 +1534,10 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
   - `409 TRANSACTION_ALREADY_REVERSED`
   - `422 UNBALANCED_LEDGER_ENTRIES` (`SUM(entries) !== 0`)
   - `422 CURRENCY_MISMATCH`
-  - `422 VISIBILITY_MISMATCH` (`SHARED` transaction referencing a `PRIVATE` account)
+  - `422 VISIBILITY_MISMATCH` (`SHARED` transaction referencing a `PRIVATE` account, OR reversal visibility not matching target visibility — including `PRIVATE` reversal of `SHARED` transaction per `QG-SEC-018`)
   - `422 ARCHIVED_ACCOUNT`
   - `422 INVALID_REVERSAL_ENTRIES`
   - `422 REVERSAL_OF_REVERSAL_FORBIDDEN` (attempt to reverse a transaction whose `reversal_of_transaction_id IS NOT NULL`)
-
-#### 4.3.8 `GET /api/v1/accounts/:accountId/balance`
-- **Headers:** `Authorization: Bearer <access_token>`
-- **Query Parameters:**
-  - `as_of` (optional): strict `YYYY-MM-DD` (includes posted transactions with `effective_date <= as_of`).
-- **Response `200 OK`:**
-```json
-{
-  "account_id": "33333333-3333-4333-8333-333333333333",
-  "workspace_id": "22222222-2222-4222-8222-222222222222",
-  "name": "Conta Corrente Principal",
-  "type": "ASSET",
-  "currency": "BRL",
-  "normal_side": "DEBIT",
-  "balance_cents": 465000,
-  "signed_balance_cents": 465000,
-  "entry_count": 2,
-  "as_of": null,
-  "computed_at": "2026-03-15T12:05:00.000Z"
-}
-```
-- **Error Responses:** `400 VALIDATION_ERROR` (invalid UUID or invalid `as_of` date), `401 UNAUTHORIZED`, `404 ACCOUNT_NOT_FOUND` (unknown, cross-workspace, or another member's `PRIVATE` account).
 
 ---
 
@@ -1386,7 +1545,7 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 
 | Trust Boundary | Enforcement Rule | Failure Status |
 | :--- | :--- | :--- |
-| **Unauthenticated → Protected API** | Require valid `Authorization: Bearer <jwt>` with valid signature, `exp`, `iss`, `aud`, and existing user `sub`. | `401 UNAUTHORIZED` |
+| **Unauthenticated → Protected API** | Require valid `Authorization: Bearer <jwt>` verified strictly with `algorithms: ['HS256']`, valid `exp`, `iss`, `aud`, existing user `sub`, and live DB match `users.token_version === jwt.ver`. | `401 UNAUTHORIZED` |
 | **Cross-Workspace (BOLA / IDOR)** | Every workspace-scoped query filters by `workspace_id` AND confirms `workspace_members (workspace_id, user_id, status = 'ACTIVE')`. Never reveal whether a resource exists in another workspace. | `404 *_NOT_FOUND` |
 | **Intra-Workspace `PRIVATE` Isolation** | Any resource with `visibility = 'PRIVATE'` MUST satisfy `owner_user_id === auth.userId`. Even a `FAMILY` workspace `OWNER` cannot inspect or mutate a `PARTNER`'s `PRIVATE` account. | `404 *_NOT_FOUND` |
 | **Role-Based Write Guard** | `VIEWER` members may read `SHARED` resources (and their own `PRIVATE` resources) but are blocked from all mutating endpoints (`POST /accounts`, `POST /transactions`). | `403 INSUFFICIENT_ROLE` |
@@ -1401,7 +1560,9 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 - [ ] **Least-Privilege Runtime DB Role (`QG-SEC-003`):** API connects as non-superuser `qg_app` (`SELECT, INSERT` only on ledger tables), never the migration/superuser role.
 - [ ] **`pg` `BIGINT` String Parsing:** Never rely on implicit numeric coercion for `BIGINT` sums; parse via `BigInt` with explicit safe-integer bounds check.
 - [ ] **Deadlock-Free Locking & `25P02`-Safe Idempotency Race (`QG-SEC-004`, `QG-SEC-007`):** Lock referenced `accounts` rows inside `withTransaction` in deterministic `ORDER BY id` sequence (`FOR SHARE` / `FOR UPDATE`) to prevent TOCTOU races against account archival/visibility changes and deadlocks. For concurrent `(workspace_id, owner_user_id, Idempotency-Key)` collisions, use `INSERT ... ON CONFLICT (workspace_id, owner_user_id, idempotency_key) DO NOTHING` or rollback cleanly before querying the committed row (never execute a recovery `SELECT` inside an aborted PG transaction, which throws `25P02`), then compare `request_hash` to return `200 OK` (`Idempotency-Replayed: true`) or `409 IDEMPOTENCY_KEY_CONFLICT`.
-- [ ] **Trigger & Constraint Error Mapping (`QG-SEC-006`, `QG-SEC-009`):** Map PostgreSQL `check_violation` errors from `trg_ledger_transactions_balanced`, `trg_ledger_transactions_validate`, `trg_ledger_entries_validate`, `trg_ledger_transactions_immutable`, `trg_ledger_entries_immutable`, and `trg_credit_cards_validate_account` cleanly to `422` (never raw `500` SQL text).
+- [ ] **Trigger & Constraint Error Mapping (`QG-SEC-006`, `QG-SEC-009`, `QG-SEC-017`, `QG-SEC-018`):** Ship `db/migrations/002_m1_security_hardening.sql` (`SET search_path = pg_catalog, public` on all 6 trigger functions, forced `NEW.created_xid := pg_current_xact_id()`, exact reversal visibility parity, `installment_plans.purchase_date` check, account visibility/owner update guard) and map PostgreSQL `check_violation` errors cleanly to `422` (never raw `500` SQL text).
+- [ ] **Express 4 Async Route Safety (`QG-SEC-011`):** Wrap all async route handlers with a shared `asyncHandler` helper forwarding rejected promises to `next(err)`.
+- [ ] **Auth Gate, Rate Limiting & KDF (`QG-SEC-005`, `QG-SEC-008`):** Implement `ALLOW_PUBLIC_REGISTRATION` (default `true` in dev/test, `false` in production; first-bootstrap-user advisory lock; `403 REGISTRATION_DISABLED` thereafter), rate limits with `429 RATE_LIMIT_EXCEEDED` + `Retry-After` *before* `scrypt`, and `crypto.scrypt` (`N=65536, r=8, p=1, keylen=64, maxmem=128 MiB`) + dummy-hash login verification + `HS256`-pinned JWT with live `users.token_version` lookup.
 - [ ] **Calendar Math Without `Date` Timezone Drift:** Implement `src/domain/billing-cycle.ts` using pure integer `(year, month, day)` arithmetic, never local `new Date(year, month, day)` conversions.
 - [ ] **Strict Zod Schemas:** Use `.strict()` (or explicit field picking) on request schemas so extraneous fields like `owner_user_id` or `role` cannot be injected, and enforce `2 <= entries.length <= 50` and per-entry amount ceilings.
 - [ ] **JWT & Env Hardening:** Fail fast on startup in `production` if `DATABASE_URL` or `JWT_SECRET` is missing, weak (`< 32` bytes), or equals `.env.example` placeholders; pin JWT verification to `algorithms: ['HS256']` and validate `users.token_version`.
@@ -1419,7 +1580,8 @@ CREATE INDEX idx_savings_goals_workspace_status ON savings_goals (workspace_id, 
 - [ ] **Overflow-Safe Allocation (`money.ts`):** Test `allocateByBasisPoints` with `totalCents = 5_000_000_000_000` (where `totalCents * targetBps > Number.MAX_SAFE_INTEGER`), `totalCents = 0`, `totalCents = 1`, `0 bps` buckets, equal-remainder tie-breaking, duplicate `bucketId`, and `sum !== 10000` (`9999` and `10001`).
 - [ ] **Calendar Edge Matrix (`billing-cycle.ts`):** Test Feb 28 (non-leap `2026`), Feb 29 (leap `2028`), rejected `'2026-02-29'` & `'2026-04-31'`, `closingDay = 31` across Jan→Feb→Mar→Apr (verifying Mar snaps back to 31 and Apr clamps to 30), purchase strictly before vs ON vs after `closingDate`, `dueDay > closingDay` vs `dueDay <= closingDay`, and Dec→Jan year rollover.
 - [ ] **Ledger & Transaction Integration Tests (PG test DB):** Verify `SUM(entries) !== 0` rolls back cleanly, `0`-entry orphan transactions fail at `COMMIT`, `> 50` entries return `400`, mixed-currency entries (`+10000 USD` / `-10000 BRL`) fail at DB FK layer, `UPDATE`/`DELETE` on `ledger_entries`/`ledger_transactions` and late appends to committed transactions fail at DB level, reversal cancels balance to `0`, second reversal returns `409`, reversal-of-reversal fails at both API and DB layers, identical `(workspace_id, owner_user_id, Idempotency-Key)` replay returns `200` without duplicating rows, mismatched payload returns `409`, distinct `FAMILY` members reusing the same `Idempotency-Key` do NOT collide or leak `PRIVATE` payloads, `credit_cards.liability_account_id` rejects non-`LIABILITY` accounts, and historical `as_of` balances exclude later `effective_date` transactions.
-- [ ] **Multi-Tenant & Visibility Matrix:** Verify User B cannot read User A's account balance (`404`), cannot post a transaction referencing User A's account (`404`), `VIEWER` receives `403` on writes, and `SHARED` transaction touching a `PRIVATE` account fails with `422`.
+- [ ] **Auth Gate, Rate Limits & Token Revocation (`QG-SEC-005`, `QG-SEC-008`):** Verify `ALLOW_PUBLIC_REGISTRATION=false` allows the first bootstrap user and returns `403 REGISTRATION_DISABLED` for all subsequent signups (even for an existing email), auth endpoints return `429 RATE_LIMIT_EXCEEDED` with `Retry-After`, `alg: none` and revoked `token_version` JWTs return `401`, and login dummy-hash returns generic `401 INVALID_CREDENTIALS`.
+- [ ] **Multi-Tenant, Read Lists & Visibility Matrix:** Verify User B cannot read User A's account balance (`404`), `GET /api/v1/accounts` and `GET /api/v1/transactions` exclude foreign `PRIVATE` accounts/transactions even for a `FAMILY` `OWNER`, `GET /api/v1/transactions?account_id=<foreign_private>` returns `404`, `VIEWER` receives `403` on writes, `SHARED` transaction touching a `PRIVATE` account fails with `422`, and `PRIVATE` reversal of a `SHARED` transaction fails at both API and DB layers (`QG-SEC-018`).
 
 ### 5.4 AppSec (`appsec-auditor`)
 - [ ] **BOLA / IDOR Across Workspaces & Private Records:** Attempt cross-workspace `accountId` balance lookups, cross-workspace ledger entries inside one transaction, and `FAMILY` `OWNER` accessing a `PARTNER`'s `PRIVATE` account — all must return `404` with zero data leakage.

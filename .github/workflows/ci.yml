@@ -25,3 +25,53 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qg_test_migrator
+          POSTGRES_PASSWORD: ci_test_migrator_password_2026
+          POSTGRES_DB: qg_financeiro_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qg_test_migrator -d qg_financeiro_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Provision least-privilege qg_app role
+        env:
+          PGPASSWORD: ci_test_migrator_password_2026
+          QG_APP_PASSWORD: ci_test_app_password_2026
+        run: |
+          command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql -h 127.0.0.1 -p 5432 -U qg_test_migrator -d qg_financeiro_test -v ON_ERROR_STOP=1 -f docker/postgres/init-roles.sql
+
+      - name: Apply PostgreSQL 16 migrations (and verify idempotent re-run)
+        env:
+          NODE_ENV: test
+          DATABASE_MIGRATION_URL: postgresql://qg_test_migrator:ci_test_migrator_password_2026@127.0.0.1:5432/qg_financeiro_test
+        run: |
+          npm run db:migrate
+          npm run db:migrate
+
+      - name: Run PostgreSQL integration tests as least-privilege qg_app
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://qg_app:ci_test_app_password_2026@127.0.0.1:5432/qg_financeiro_test
+          TEST_DATABASE_URL: postgresql://qg_app:ci_test_app_password_2026@127.0.0.1:5432/qg_financeiro_test
+          TEST_DATABASE_MIGRATION_URL: postgresql://qg_test_migrator:ci_test_migrator_password_2026@127.0.0.1:5432/qg_financeiro_test
+        run: npm run test:pg

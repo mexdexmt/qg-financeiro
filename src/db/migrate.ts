@@ -3,7 +3,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
-import { loadEnv } from '../config/env';
+import {
+  containsPlaceholderDbCredentials,
+  isValidPostgresUrl,
+  loadEnv,
+} from '../config/env';
 
 const MIGRATION_LOCK_KEY = 714_202_601;
 
@@ -49,6 +53,19 @@ function resolveMigrationConnection(options: MigrateOptions): {
       );
     }
     connectionString = loadEnv().DATABASE_URL;
+  }
+
+  if (!isValidPostgresUrl(connectionString)) {
+    throw new Error('Migration connection URL must be a valid postgres:// or postgresql:// URL');
+  }
+
+  if (
+    process.env['NODE_ENV'] === 'production' &&
+    containsPlaceholderDbCredentials(connectionString)
+  ) {
+    throw new Error(
+      'Migration connection URL must not use local/example placeholder credentials in production',
+    );
   }
 
   const ssl = options.ssl ?? parseEnvBoolean(process.env['DATABASE_SSL']);

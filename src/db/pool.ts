@@ -87,8 +87,10 @@ export async function checkDatabaseHealth(timeoutMs = 2_000): Promise<boolean> {
  */
 export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
+  targetPool?: Pool,
 ): Promise<T> {
-  const client = await getPool().connect();
+  const activePool = targetPool ?? getPool();
+  const client = await activePool.connect();
   let destroyOnRelease = false;
 
   try {

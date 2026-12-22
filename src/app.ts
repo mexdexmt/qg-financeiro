@@ -2,11 +2,29 @@ import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { loadEnv, parseCorsOrigins, type Env } from './config/env';
+import { getPool } from './db/pool';
+import { HttpError } from './http/errors';
+import { createAuthMiddleware } from './middleware/auth';
+import {
+  createRateLimitMiddleware,
+  extractClientIp,
+  resolveRateLimitSettings,
+  SlidingWindowRateLimiter,
+  type RateLimitOverrides,
+} from './middleware/rate-limit';
+import { createPgM1Repositories } from './repositories/pg-m1-repository';
+import type { M1Repositories } from './repositories/types';
+import { createAccountsRouter } from './routes/accounts';
+import { createAuthRouter } from './routes/auth';
 import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
+import { createTransactionsRouter } from './routes/transactions';
+import { createWorkspacesRouter } from './routes/workspaces';
 
 export interface CreateAppOptions {
   readonly env?: Env;
   readonly checkDb?: DatabaseHealthCheck;
+  readonly repositories?: M1Repositories;
+  readonly rateLimits?: RateLimitOverrides;
 }
 
 interface HttpBodyParserError extends Error {
@@ -38,6 +56,8 @@ function isPayloadTooLargeError(err: unknown): boolean {
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const env = options.env ?? loadEnv();
+  const repositories = options.repositories ?? createPgM1Repositories(getPool);
+  const rateLimits = resolveRateLimitSettings(options.rateLimits);
   const app = express();
 
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
@@ -61,9 +81,58 @@ export function createApp(options: CreateAppOptions = {}): Express {
     next();
   });
 
+  // Public health probes (M0)
   app.use(createHealthRouter({ checkDb: options.checkDb }));
 
-  // M1+ routes (/api/v1/auth, /api/v1/workspaces, /api/v1/accounts, /api/v1/transactions, ...)
+  // M1 Authentication routes (public, pre-KDF rate-limited)
+  app.use(
+    '/api/v1/auth',
+    createAuthRouter({
+      env,
+      authRepo: repositories.auth,
+      rateLimits,
+    }),
+  );
+
+  // M1 Protected routes:
+  // 1. Pre-auth IP limiter prevents unauthenticated / revoked-JWT DB pool floods (QG-SEC-022)
+  // 2. HS256 JWT + live token_version check (`requireAuth`)
+  // 3. Per-user authenticated API rate limiter (`120/1m`)
+  const preAuthIpRateLimiter = createRateLimitMiddleware([
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.preAuthIp),
+      keyFn: (req) => `api:preauth:ip:${extractClientIp(req)}`,
+    },
+  ]);
+  const requireAuth = createAuthMiddleware({ env, authRepo: repositories.auth });
+  const apiRateLimiter = createRateLimitMiddleware([
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.api),
+      keyFn: (req) => `api:user:${req.auth?.userId ?? extractClientIp(req)}`,
+    },
+  ]);
+
+  app.use(
+    '/api/v1/workspaces',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createWorkspacesRouter({ workspacesRepo: repositories.workspaces }),
+  );
+  app.use(
+    '/api/v1/accounts',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createAccountsRouter({ accountsRepo: repositories.accounts }),
+  );
+  app.use(
+    '/api/v1/transactions',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createTransactionsRouter({ ledgerRepo: repositories.ledger }),
+  );
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'NOT_FOUND', message: 'Route not found' });
@@ -83,6 +152,25 @@ export function createApp(options: CreateAppOptions = {}): Express {
         error: 'PAYLOAD_TOO_LARGE',
         message: 'Request payload exceeds maximum allowed size',
       });
+      return;
+    }
+
+    if (err instanceof HttpError) {
+      const payload: Record<string, unknown> = {
+        error: err.code,
+        message: err.message,
+      };
+      if (
+        err.details !== undefined &&
+        err.details.length > 0 &&
+        err.status !== 401 &&
+        err.status !== 403 &&
+        err.status !== 404 &&
+        err.status < 500
+      ) {
+        payload['details'] = err.details;
+      }
+      res.status(err.status).json(payload);
       return;
     }
 

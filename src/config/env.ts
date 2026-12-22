@@ -7,6 +7,12 @@ const DEV_DEFAULT_DATABASE_URL =
 const DEV_DEFAULT_JWT_SECRET =
   'dev_only_local_jwt_secret_not_for_production_use_0123456789abcdef';
 
+const MIN_JWT_TTL_SECONDS = 60;
+const MAX_JWT_TTL_SECONDS = 3_600;
+const DEFAULT_JWT_TTL_LABEL = '15m';
+const DEFAULT_JWT_TTL_SECONDS = 900;
+const JWT_DURATION_REGEX = /^(\d+)(s|m|h|d)?$/i;
+
 const PLACEHOLDER_SECRET_MARKERS = [
   'change_me',
   'replace_me',
@@ -43,18 +49,21 @@ function intFromEnv(min: number, max: number, defaultValue: number) {
   );
 }
 
-const booleanFromEnv = z
+const optionalBooleanFromEnv = z
   .union([z.boolean(), z.string()])
   .optional()
-  .transform((value, ctx): boolean => {
+  .transform((value, ctx): boolean | undefined => {
     if (value === undefined) {
-      return false;
+      return undefined;
     }
     if (typeof value === 'boolean') {
       return value;
     }
     const normalized = value.trim().toLowerCase();
-    if (normalized === '' || normalized === 'false' || normalized === '0' || normalized === 'no') {
+    if (normalized === '') {
+      return undefined;
+    }
+    if (normalized === 'false' || normalized === '0' || normalized === 'no') {
       return false;
     }
     if (normalized === 'true' || normalized === '1' || normalized === 'yes') {
@@ -67,7 +76,29 @@ const booleanFromEnv = z
     return z.NEVER;
   });
 
-function isValidPostgresUrl(rawUrl: string): boolean {
+const booleanFromEnv = optionalBooleanFromEnv.transform((value): boolean => value ?? false);
+
+/**
+ * Parses a JWT access TTL string (e.g. `60s`, `15m`, `1h`, or integer seconds `900`)
+ * into positive integer seconds, returning `null` if malformed.
+ */
+export function parseJwtTtlToSeconds(raw: string): number | null {
+  const match = JWT_DURATION_REGEX.exec(raw.trim());
+  if (match === null) {
+    return null;
+  }
+  const magnitude = Number(match[1]);
+  if (!Number.isSafeInteger(magnitude) || magnitude <= 0) {
+    return null;
+  }
+  const unit = (match[2] ?? 's').toLowerCase();
+  const multiplier =
+    unit === 's' ? 1 : unit === 'm' ? 60 : unit === 'h' ? 3_600 : 86_400;
+  const seconds = magnitude * multiplier;
+  return Number.isSafeInteger(seconds) ? seconds : null;
+}
+
+export function isValidPostgresUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     return parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:';
@@ -79,6 +110,10 @@ function isValidPostgresUrl(rawUrl: string): boolean {
 function containsAnyMarker(value: string, markers: readonly string[]): boolean {
   const lower = value.toLowerCase();
   return markers.some((marker) => lower.includes(marker));
+}
+
+export function containsPlaceholderDbCredentials(rawUrl: string): boolean {
+  return containsAnyMarker(rawUrl, PLACEHOLDER_DB_MARKERS);
 }
 
 function isWeakOrPlaceholderSecret(secret: string): boolean {
@@ -140,14 +175,17 @@ const rawEnvSchema = z
       emptyToUndefined,
       z.string().trim().min(1).default('http://localhost:5173'),
     ),
+    ALLOW_PUBLIC_REGISTRATION: optionalBooleanFromEnv,
     JWT_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
-    JWT_ACCESS_TTL: z.preprocess(
+    JWT_ISSUER: z.preprocess(emptyToUndefined, z.string().trim().min(1).default('qg-financeiro')),
+    JWT_AUDIENCE: z.preprocess(
       emptyToUndefined,
-      z
-        .string()
-        .trim()
-        .regex(/^\d+[smhd]$/, 'JWT_ACCESS_TTL must match <number><s|m|h|d>')
-        .default('15m'),
+      z.string().trim().min(1).default('qg-financeiro-api'),
+    ),
+    JWT_ACCESS_TTL: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    JWT_ACCESS_TTL_SECONDS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(MIN_JWT_TTL_SECONDS).max(MAX_JWT_TTL_SECONDS).optional(),
     ),
   })
   .superRefine((data, ctx) => {
@@ -158,6 +196,37 @@ const rawEnvSchema = z
         path: ['CORS_ORIGIN'],
         message: corsError,
       });
+    }
+
+    // Unified JWT TTL validation: parse JWT_ACCESS_TTL to seconds, enforce [60, 3600],
+    // and fail closed when JWT_ACCESS_TTL and JWT_ACCESS_TTL_SECONDS conflict (QG-SEC-023)
+    if (data.JWT_ACCESS_TTL !== undefined) {
+      const parsedTtlSeconds = parseJwtTtlToSeconds(data.JWT_ACCESS_TTL);
+      if (parsedTtlSeconds === null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_ACCESS_TTL'],
+          message: 'JWT_ACCESS_TTL must match <number><s|m|h|d> or integer seconds',
+        });
+      } else if (
+        parsedTtlSeconds < MIN_JWT_TTL_SECONDS ||
+        parsedTtlSeconds > MAX_JWT_TTL_SECONDS
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_ACCESS_TTL'],
+          message: `JWT_ACCESS_TTL must resolve between ${MIN_JWT_TTL_SECONDS} and ${MAX_JWT_TTL_SECONDS} seconds`,
+        });
+      } else if (
+        data.JWT_ACCESS_TTL_SECONDS !== undefined &&
+        data.JWT_ACCESS_TTL_SECONDS !== parsedTtlSeconds
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_ACCESS_TTL_SECONDS'],
+          message: `JWT_ACCESS_TTL_SECONDS (${data.JWT_ACCESS_TTL_SECONDS}) conflicts with JWT_ACCESS_TTL (${data.JWT_ACCESS_TTL} = ${parsedTtlSeconds}s)`,
+        });
+      }
     }
 
     if (data.DATABASE_URL !== undefined && !isValidPostgresUrl(data.DATABASE_URL)) {
@@ -186,11 +255,23 @@ const rawEnvSchema = z
           path: ['DATABASE_URL'],
           message: 'DATABASE_URL must be explicitly configured in production',
         });
-      } else if (containsAnyMarker(data.DATABASE_URL, PLACEHOLDER_DB_MARKERS)) {
+      } else if (containsPlaceholderDbCredentials(data.DATABASE_URL)) {
         ctx.addIssue({
           code: 'custom',
           path: ['DATABASE_URL'],
           message: 'DATABASE_URL must not use local/example placeholder credentials in production',
+        });
+      }
+
+      if (
+        data.DATABASE_MIGRATION_URL !== undefined &&
+        containsPlaceholderDbCredentials(data.DATABASE_MIGRATION_URL)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DATABASE_MIGRATION_URL'],
+          message:
+            'DATABASE_MIGRATION_URL must not use local/example placeholder credentials in production',
         });
       }
 
@@ -229,8 +310,12 @@ export interface Env {
   readonly DATABASE_SSL: boolean;
   readonly DATABASE_STATEMENT_TIMEOUT_MS: number;
   readonly CORS_ORIGIN: string;
+  readonly ALLOW_PUBLIC_REGISTRATION: boolean;
   readonly JWT_SECRET: string;
+  readonly JWT_ISSUER: string;
+  readonly JWT_AUDIENCE: string;
   readonly JWT_ACCESS_TTL: string;
+  readonly JWT_ACCESS_TTL_SECONDS: number;
 }
 
 export function parseCorsOrigins(rawOrigin: string): string | string[] {
@@ -246,6 +331,17 @@ export function parseCorsOrigins(rawOrigin: string): string | string[] {
 
 export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
   const parsed = rawEnvSchema.parse(raw);
+
+  const parsedTtlFromString =
+    parsed.JWT_ACCESS_TTL !== undefined ? parseJwtTtlToSeconds(parsed.JWT_ACCESS_TTL) : null;
+  const resolvedTtlSeconds =
+    parsed.JWT_ACCESS_TTL_SECONDS ?? parsedTtlFromString ?? DEFAULT_JWT_TTL_SECONDS;
+  const resolvedTtlLabel =
+    parsed.JWT_ACCESS_TTL ??
+    (parsed.JWT_ACCESS_TTL_SECONDS !== undefined
+      ? `${parsed.JWT_ACCESS_TTL_SECONDS}s`
+      : DEFAULT_JWT_TTL_LABEL);
+
   return {
     NODE_ENV: parsed.NODE_ENV,
     HOST: parsed.HOST,
@@ -256,7 +352,12 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
     DATABASE_SSL: parsed.DATABASE_SSL,
     DATABASE_STATEMENT_TIMEOUT_MS: parsed.DATABASE_STATEMENT_TIMEOUT_MS,
     CORS_ORIGIN: parsed.CORS_ORIGIN,
+    ALLOW_PUBLIC_REGISTRATION:
+      parsed.ALLOW_PUBLIC_REGISTRATION ?? parsed.NODE_ENV !== 'production',
     JWT_SECRET: parsed.JWT_SECRET ?? DEV_DEFAULT_JWT_SECRET,
-    JWT_ACCESS_TTL: parsed.JWT_ACCESS_TTL,
+    JWT_ISSUER: parsed.JWT_ISSUER,
+    JWT_AUDIENCE: parsed.JWT_AUDIENCE,
+    JWT_ACCESS_TTL: resolvedTtlLabel,
+    JWT_ACCESS_TTL_SECONDS: resolvedTtlSeconds,
   };
 }

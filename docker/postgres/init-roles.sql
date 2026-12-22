@@ -8,7 +8,7 @@
 --     on mutable operational tables) are granted in db/migrations/001_initial_schema.sql.
 
 \set ON_ERROR_STOP on
-\set app_password 'change_me_local_app_only'
+\set app_password ''
 \getenv app_password QG_APP_PASSWORD
 
 SELECT set_config('qg.app_password', :'app_password', false);

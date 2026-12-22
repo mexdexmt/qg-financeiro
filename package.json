@@ -11,6 +11,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:smoke": "jest tests/smoke",
+    "test:pg": "jest tests/integration --passWithNoTests",
     "db:up": "docker compose up -d postgres postgres_test",
     "db:down": "docker compose down",
     "db:migrate": "tsx src/db/migrate.ts"
