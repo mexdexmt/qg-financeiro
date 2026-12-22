@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build & coverage artifacts
+dist/
+coverage/
+
+# Environment variables & secrets (NEVER commit .env!)
+.env
+.env.*
+!.env.example
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+.DS_Store
+*.swp
+*.swo
+
+# Local DB dumps, backups, exports & cryptographic keys
+*.sql.gz
+*.dump
+*.bak
+*.enc
+*.key
+*.pem
+*.sqlite*
+*.db
+*.ofx
+*.qfx
+*.age
+*.gpg
+backups/

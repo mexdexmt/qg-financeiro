@@ -1,0 +1,69 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: qg-financeiro-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qg_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-qg_financeiro}
+      QG_APP_PASSWORD: ${QG_APP_PASSWORD:?Set QG_APP_PASSWORD in .env}
+    ports:
+      # Bound strictly to loopback so PostgreSQL is never exposed to the LAN/internet
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - qg_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres_test:
+    image: postgres:16-alpine
+    container_name: qg-financeiro-db-test
+    environment:
+      POSTGRES_USER: ${TEST_POSTGRES_USER:-qg_test_migrator}
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-change_me_test_migrator_only}
+      POSTGRES_DB: ${TEST_POSTGRES_DB:-qg_financeiro_test}
+      QG_APP_PASSWORD: ${TEST_QG_APP_PASSWORD:-change_me_test_app_only}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - ./docker/postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    # Ephemeral RAM-backed storage keeps automated tests fast and deterministic
+    tmpfs:
+      - /var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  qg_pgdata:

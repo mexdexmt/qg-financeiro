@@ -1,0 +1,34 @@
+# Dependencies & build output
+node_modules
+dist
+coverage
+
+# Non-runtime repository directories
+tests
+docs
+frontend
+docker
+
+# Git & CI metadata
+.git
+.gitignore
+.github
+
+# Environment & secrets (NEVER include in Docker build context)
+.env
+.env.*
+
+# Logs, docs & local database/backup artifacts
+*.log
+*.md
+*.dump
+*.sql.gz
+*.bak
+*.enc
+*.key
+*.pem
+*.sqlite*
+*.db
+backups
+docker-compose.yml
+jest.config.cjs
