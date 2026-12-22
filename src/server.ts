@@ -1,12 +1,17 @@
 import { createApp } from './app';
 import { loadEnv } from './config/env';
 import { closePool } from './db/pool';
+import { logger } from './logging/logger';
 
 const env = loadEnv();
 const app = createApp({ env });
 
 const server = app.listen(env.PORT, env.HOST, () => {
-  console.log(`[qg-financeiro] listening on http://${env.HOST}:${env.PORT} (${env.NODE_ENV})`);
+  logger.info('HTTP server listening', {
+    host: env.HOST,
+    port: env.PORT,
+    nodeEnv: env.NODE_ENV,
+  });
 });
 
 // Harden HTTP server socket timeouts against slow-loris / stalled keep-alive sockets (QG-SEC-010)
@@ -22,10 +27,10 @@ async function shutdown(signal: string): Promise<void> {
   }
   isShuttingDown = true;
 
-  console.log(`[qg-financeiro] received ${signal}, shutting down...`);
+  logger.info('Shutdown signal received', { signal });
 
   const forceExitTimer = setTimeout(() => {
-    console.error('[qg-financeiro] graceful shutdown timed out; forcing exit');
+    logger.error('Graceful shutdown timed out; forcing exit');
     process.exit(1);
   }, 10_000);
   forceExitTimer.unref();
@@ -36,7 +41,7 @@ async function shutdown(signal: string): Promise<void> {
         await closePool();
         clearTimeout(forceExitTimer);
         if (closeErr) {
-          console.error('[qg-financeiro] error closing HTTP server');
+          logger.error('Error closing HTTP server');
           process.exit(1);
         }
         process.exit(0);

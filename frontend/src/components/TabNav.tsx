@@ -1,7 +1,7 @@
-import { BookOpenCheck, CreditCard, LayoutDashboard, TrendingUp } from 'lucide-react';
+import { BookOpenCheck, CreditCard, LayoutDashboard, PieChart, TrendingUp } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-export type AppTab = 'overview' | 'cards' | 'forecast' | 'ledger';
+export type AppTab = 'overview' | 'cards' | 'forecast' | 'ledger' | 'buckets';
 
 interface TabItem {
   id: AppTab;
@@ -34,6 +34,12 @@ const TABS: readonly TabItem[] = [
     label: 'Accounts & Ledger',
     shortLabel: 'Ledger',
     icon: BookOpenCheck,
+  },
+  {
+    id: 'buckets',
+    label: 'Buckets & Goals',
+    shortLabel: 'Buckets',
+    icon: PieChart,
   },
 ];
 

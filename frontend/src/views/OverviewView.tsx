@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   CreditCard,
   Landmark,
+  PieChart,
   RefreshCw,
   ShieldAlert,
+  Target,
   TrendingUp,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,14 +19,21 @@ import type {
   CashflowForecastResponse,
   CreditCardSummary,
   LedgerTransaction,
+  ListBucketsResponse,
+  ListGoalsResponse,
 } from '../api/types';
-import { AccountTypeBadge, Badge, VisibilityBadge } from '../components/Badge';
+import {
+  AccountTypeBadge,
+  Badge,
+  GoalProjectionBadge,
+  VisibilityBadge,
+} from '../components/Badge';
 import { MoneyAmount } from '../components/MoneyAmount';
 import type { AppTab } from '../components/TabNav';
 import { useAuth } from '../context/AuthContext';
 import { formatIsoDateShort, formatYearMonthLabel } from '../lib/dates';
 import { formatApiError } from '../lib/errors';
-import { computePercentInt } from '../lib/money';
+import { BASIS_POINTS_TOTAL, computePercentInt, formatBpsPercent } from '../lib/money';
 
 export function OverviewView({ onNavigate }: { onNavigate: (tab: AppTab) => void }) {
   const { activeWorkspace } = useAuth();
@@ -34,6 +43,8 @@ export function OverviewView({ onNavigate }: { onNavigate: (tab: AppTab) => void
   >({});
   const [cards, setCards] = useState<CreditCardSummary[]>([]);
   const [forecast, setForecast] = useState<CashflowForecastResponse | null>(null);
+  const [bucketsData, setBucketsData] = useState<ListBucketsResponse | null>(null);
+  const [goalsData, setGoalsData] = useState<ListGoalsResponse | null>(null);
   const [recentTransactions, setRecentTransactions] = useState<LedgerTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -45,17 +56,21 @@ export function OverviewView({ onNavigate }: { onNavigate: (tab: AppTab) => void
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [accountsRes, cardsRes, forecastRes, txRes] = await Promise.all([
+      const [accountsRes, cardsRes, forecastRes, txRes, bucketsRes, goalsRes] = await Promise.all([
         api.listAccounts({ workspace_id: activeWorkspace.id }),
         api.listCards({ workspace_id: activeWorkspace.id }),
         api.getCashflowForecast({ workspace_id: activeWorkspace.id, months: 6 }),
         api.listTransactions({ workspace_id: activeWorkspace.id, limit: 8, offset: 0 }),
+        api.listBuckets({ workspace_id: activeWorkspace.id }),
+        api.listGoals({ workspace_id: activeWorkspace.id }),
       ]);
 
       setAccounts(accountsRes.accounts);
       setCards(cardsRes.cards);
       setForecast(forecastRes);
       setRecentTransactions(txRes.transactions);
+      setBucketsData(bucketsRes);
+      setGoalsData(goalsRes);
 
       const quickAccounts = accountsRes.accounts.filter(
         (a) => a.type === 'ASSET' || a.type === 'LIABILITY',
@@ -531,6 +546,194 @@ export function OverviewView({ onNavigate }: { onNavigate: (tab: AppTab) => void
           )}
         </section>
       </div>
+
+      {/* Allocation Health & Top Goals Summary Card */}
+      <section className="bank-surface rounded-2xl p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <PieChart className="h-4 w-4 text-emerald-400" />
+            <div>
+              <h2 className="text-sm font-semibold text-slate-100">
+                Allocation Health &amp; Top Goals
+              </h2>
+              <p className="text-xs text-slate-400">
+                10,000-bps portfolio drift status and active savings milestones.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('buckets')}
+            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300"
+          >
+            <span>Buckets &amp; Goals</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Left: Allocation Health */}
+          <div className="bank-well rounded-xl p-4 lg:col-span-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+              <div>
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  Allocated Assets
+                </span>
+                <div className="mt-0.5 text-base font-semibold text-slate-100">
+                  <MoneyAmount
+                    cents={bucketsData?.summary.total_allocated_assets_cents ?? 0}
+                    currency={bucketsData?.currency ?? currency}
+                  />
+                </div>
+              </div>
+              {bucketsData?.summary.is_configured ? (
+                <Badge
+                  tone={
+                    bucketsData.summary.max_abs_drift_bps <= 300
+                      ? 'emerald'
+                      : bucketsData.summary.max_abs_drift_bps <= 1000
+                        ? 'amber'
+                        : 'rose'
+                  }
+                  className="font-num"
+                >
+                  {bucketsData.summary.max_abs_drift_bps === 0
+                    ? 'On Target'
+                    : `Max Drift ±${formatBpsPercent(bucketsData.summary.max_abs_drift_bps)}`}
+                </Badge>
+              ) : (
+                <Badge tone="slate">Not Configured</Badge>
+              )}
+            </div>
+
+            {bucketsData?.summary.is_configured && bucketsData.buckets.length > 0 ? (
+              <div className="mt-3 space-y-2.5">
+                {bucketsData.buckets.slice(0, 3).map((b) => {
+                  const targetW = Math.min(100, (b.target_bps / BASIS_POINTS_TOTAL) * 100);
+                  const actualW = Math.min(100, (b.actual_bps / BASIS_POINTS_TOTAL) * 100);
+                  const driftTone =
+                    b.drift_bps === 0
+                      ? 'emerald'
+                      : Math.abs(b.drift_bps) <= 300
+                        ? 'sky'
+                        : 'amber';
+                  return (
+                    <div key={b.id} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-medium text-slate-200">{b.name}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-num text-[11px] text-slate-400">
+                            {formatBpsPercent(b.actual_bps, { trimTrailingZeros: true })} /{' '}
+                            {formatBpsPercent(b.target_bps, { trimTrailingZeros: true })}
+                          </span>
+                          <Badge tone={driftTone} className="font-num">
+                            {b.drift_bps === 0
+                              ? '0%'
+                              : formatBpsPercent(b.drift_bps, {
+                                  showSign: true,
+                                  trimTrailingZeros: true,
+                                })}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-full bg-slate-600/60"
+                          style={{ width: `${targetW}%` }}
+                        />
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-full bg-emerald-500/85"
+                          style={{ width: `${actualW}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex h-28 flex-col items-center justify-center text-center text-xs text-slate-400">
+                <p>Configure your 100.00% allocation rules to monitor drift &amp; split paychecks.</p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('buckets')}
+                  className="mt-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  Configure Buckets →
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Top Active Goals */}
+          <div className="bank-well rounded-xl p-4 lg:col-span-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+              <div>
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  Savings Goals Progress
+                </span>
+                <div className="mt-0.5 text-base font-semibold text-slate-100">
+                  <MoneyAmount
+                    cents={goalsData?.summary.total_current_cents ?? 0}
+                    currency={currency}
+                  />
+                  <span className="mx-1 text-xs font-normal text-slate-500">/</span>
+                  <MoneyAmount
+                    cents={goalsData?.summary.total_target_cents ?? 0}
+                    currency={currency}
+                    className="text-xs font-normal text-slate-400"
+                  />
+                </div>
+              </div>
+              <Badge tone="teal" className="font-num">
+                <Target className="h-3 w-3" />
+                {goalsData?.summary.completed_count ?? 0}/{goalsData?.summary.active_count ?? 0}{' '}
+                done
+              </Badge>
+            </div>
+
+            {goalsData && goalsData.goals.length > 0 ? (
+              <div className="mt-3 space-y-2.5">
+                {goalsData.goals.slice(0, 3).map((goal) => (
+                  <div key={goal.id} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-slate-200">{goal.name}</span>
+                      <div className="flex items-center gap-1.5">
+                        <GoalProjectionBadge status={goal.projection_status} />
+                        <span className="font-num text-[11px] font-semibold text-emerald-300">
+                          {formatBpsPercent(goal.progress_bps, { trimTrailingZeros: true })}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className={`h-full rounded-full ${
+                          goal.projection_status === 'COMPLETED'
+                            ? 'bg-emerald-500'
+                            : goal.projection_status === 'BEHIND'
+                              ? 'bg-amber-400'
+                              : 'bg-sky-400'
+                        }`}
+                        style={{ width: `${Math.min(100, goal.progress_bps / 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex h-28 flex-col items-center justify-center text-center text-xs text-slate-400">
+                <p>No active savings goals yet. Set a target date &amp; pace to track ETAs.</p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('buckets')}
+                  className="mt-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  Create a Goal →
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Bottom Section: Quick Accounts + Recent Ledger Transactions */}
       <div className="grid gap-6 lg:grid-cols-12">

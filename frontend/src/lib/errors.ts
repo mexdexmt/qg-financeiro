@@ -25,6 +25,19 @@ const FRIENDLY_ERROR_MAP: Record<string, string> = {
   REVERSAL_OF_REVERSAL_FORBIDDEN: 'Reversal transactions cannot be reversed again.',
   ARCHIVED_ACCOUNT: 'Cannot post entries to an archived account.',
   ARCHIVED_CARD: 'Cannot post purchases to an archived credit card.',
+  INVALID_BASIS_POINTS_SUM:
+    'Allocation bucket percentages must sum to exactly 100.00% (10,000 basis points).',
+  DUPLICATE_BUCKET_NAME: 'Each allocation bucket in the set must have a unique name.',
+  DUPLICATE_LINKED_ACCOUNT:
+    'Each active allocation bucket must link to a distinct ASSET account.',
+  BUCKETS_NOT_CONFIGURED:
+    'No allocation buckets are configured for this scope yet. Configure your 100.00% rules first.',
+  BUCKET_ACCOUNT_UNLINKED:
+    'Every funded bucket (> 0 cents) must be linked to an active ASSET account before applying an income split.',
+  NO_EXTERNAL_TRANSFER_REQUIRED:
+    'All funded buckets already point to the selected source account; no external transfer is required.',
+  BUCKET_NOT_FOUND: 'Allocation bucket was not found or is not accessible in this scope.',
+  GOAL_NOT_FOUND: 'Savings goal was not found or has already been archived.',
 };
 
 export function formatApiError(err: unknown): string {

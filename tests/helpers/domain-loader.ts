@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // ============================================================================
-// Pure Domain Contract Types (mirrors docs/specs/01 & 02)
+// Pure Domain Contract Types (mirrors docs/specs/01, 02 & 03)
 // ============================================================================
 
 export type Cents = number;
@@ -199,12 +199,85 @@ export interface ForecastModule {
   computeCashflowForecast(input: CashflowForecastInput): CashflowForecastResult;
 }
 
+export type BucketsGoalsErrorCode =
+  | 'EMPTY_BUCKETS'
+  | 'TOO_MANY_BUCKETS'
+  | 'INVALID_BUCKET_ID'
+  | 'DUPLICATE_BUCKET_ID'
+  | 'INVALID_BASIS_POINTS'
+  | 'BASIS_POINTS_SUM_MISMATCH'
+  | 'INVALID_INTEGER_CENTS'
+  | 'INVALID_TARGET_CENTS'
+  | 'NEGATIVE_CONTRIBUTION'
+  | 'INVALID_YEAR_MONTH'
+  | 'INVALID_DATE_FORMAT'
+  | 'INVALID_CALENDAR_DATE';
+
+export interface BucketsGoalsErrorInstance extends Error {
+  readonly code: BucketsGoalsErrorCode;
+}
+
+export interface BucketsGoalsErrorConstructor {
+  new (code: BucketsGoalsErrorCode, message: string): BucketsGoalsErrorInstance;
+  readonly prototype: BucketsGoalsErrorInstance;
+}
+
+export interface BucketDriftInput {
+  bucketId: string;
+  targetBps: BasisPoints;
+  actualCents: Cents;
+}
+
+export interface BucketDriftItem {
+  bucketId: string;
+  targetBps: BasisPoints;
+  actualCents: Cents;
+  actualBps: BasisPoints;
+  driftBps: number;
+  targetCents: Cents;
+  rebalanceDeltaCents: Cents;
+}
+
+export interface BucketDriftResult {
+  totalAllocatedAssetsCents: Cents;
+  targetBpsTotal: BasisPoints;
+  maxAbsDriftBps: number;
+  buckets: BucketDriftItem[];
+}
+
+export type GoalProjectionStatus = 'COMPLETED' | 'ON_TRACK' | 'BEHIND' | 'NO_CONTRIBUTION';
+
+export interface GoalProjectionInput {
+  targetCents: Cents;
+  currentCents: Cents;
+  monthlyContributionCents: Cents;
+  currentMonth: BillingYearMonth;
+  targetDate: IsoDateString | null;
+}
+
+export interface GoalProjectionResult {
+  remainingCents: Cents;
+  progressBps: BasisPoints;
+  requiredMonthlyCents: Cents | null;
+  monthsToCompletion: number | null;
+  estimatedCompletionMonth: BillingYearMonth | null;
+  status: GoalProjectionStatus;
+}
+
+export interface BucketsAndGoalsModule {
+  readonly MAX_ALLOCATION_BUCKETS: 20;
+  readonly BucketsGoalsError: BucketsGoalsErrorConstructor;
+  computeBucketDrift(buckets: readonly BucketDriftInput[]): BucketDriftResult;
+  computeGoalProjection(input: GoalProjectionInput): GoalProjectionResult;
+}
+
 // ============================================================================
 // Typed Runtime Domain Loader (TDD Red-Phase safe for `tsc --noEmit`)
 // ============================================================================
 
 const SPEC_01_REFERENCE = 'docs/specs/01-foundation-and-ledger-spec.md';
 const SPEC_02_REFERENCE = 'docs/specs/02-cards-installments-and-forecast-spec.md';
+const SPEC_03_REFERENCE = 'docs/specs/03-allocation-buckets-and-goals-spec.md';
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 function loadDomainExports(
@@ -413,6 +486,47 @@ export function loadForecastModule(): ForecastModule {
   };
 }
 
+export function loadBucketsAndGoalsModule(): BucketsAndGoalsModule {
+  const { relativePath, exportsRecord } = loadDomainExports('buckets-and-goals', SPEC_03_REFERENCE);
+
+  return {
+    get MAX_ALLOCATION_BUCKETS(): 20 {
+      if (!('MAX_ALLOCATION_BUCKETS' in exportsRecord)) {
+        throw new Error(
+          `TDD RED: Export constant 'MAX_ALLOCATION_BUCKETS' from ${relativePath} according to ${SPEC_03_REFERENCE}`,
+        );
+      }
+      return exportsRecord['MAX_ALLOCATION_BUCKETS'] as 20;
+    },
+    get BucketsGoalsError(): BucketsGoalsErrorConstructor {
+      return requireConstructorExport<BucketsGoalsErrorConstructor>(
+        exportsRecord,
+        'BucketsGoalsError',
+        relativePath,
+        SPEC_03_REFERENCE,
+      );
+    },
+    computeBucketDrift(buckets: readonly BucketDriftInput[]): BucketDriftResult {
+      const fn = requireFunctionExport<BucketsAndGoalsModule['computeBucketDrift']>(
+        exportsRecord,
+        'computeBucketDrift',
+        relativePath,
+        SPEC_03_REFERENCE,
+      );
+      return fn(buckets);
+    },
+    computeGoalProjection(input: GoalProjectionInput): GoalProjectionResult {
+      const fn = requireFunctionExport<BucketsAndGoalsModule['computeGoalProjection']>(
+        exportsRecord,
+        'computeGoalProjection',
+        relativePath,
+        SPEC_03_REFERENCE,
+      );
+      return fn(input);
+    },
+  };
+}
+
 // ============================================================================
 // Shared Assertion Helpers
 // ============================================================================
@@ -499,4 +613,32 @@ export function expectForecastError(
   expect(forecastError.message.trim().length).toBeGreaterThan(0);
 
   return forecastError;
+}
+
+export function expectBucketsGoalsError(
+  fn: () => unknown,
+  expectedCode: BucketsGoalsErrorCode,
+  BucketsGoalsErrorCtor: BucketsGoalsErrorConstructor,
+): BucketsGoalsErrorInstance {
+  let didThrow = false;
+  let caught: unknown;
+
+  try {
+    fn();
+  } catch (err: unknown) {
+    didThrow = true;
+    caught = err;
+  }
+
+  expect(didThrow).toBe(true);
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught).toBeInstanceOf(BucketsGoalsErrorCtor);
+
+  const bgError = caught as BucketsGoalsErrorInstance;
+  expect(bgError.name).toBe('BucketsGoalsError');
+  expect(bgError.code).toBe(expectedCode);
+  expect(typeof bgError.message).toBe('string');
+  expect(bgError.message.trim().length).toBeGreaterThan(0);
+
+  return bgError;
 }

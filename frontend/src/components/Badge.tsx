@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type {
   AccountType,
+  BucketCategory,
+  GoalProjectionStatus,
   InstallmentItemStatus,
   InstallmentPlanStatus,
   StatementStatus,
@@ -97,4 +99,40 @@ export function AccountTypeBadge({ type }: { type: AccountType }) {
     EQUITY: 'indigo',
   };
   return <Badge tone={toneMap[type]}>{type}</Badge>;
+}
+
+export function BucketCategoryBadge({ category }: { category: BucketCategory }) {
+  const labelMap: Record<BucketCategory, string> = {
+    EMERGENCY_RESERVE: 'Emergency Reserve',
+    FIXED_INCOME: 'Fixed Income',
+    VARIABLE_INCOME: 'Variable Income',
+    ESSENTIALS: 'Essentials',
+    GOALS: 'Goals',
+    CUSTOM: 'Custom',
+  };
+  const toneMap: Record<BucketCategory, BadgeTone> = {
+    EMERGENCY_RESERVE: 'emerald',
+    FIXED_INCOME: 'sky',
+    VARIABLE_INCOME: 'indigo',
+    ESSENTIALS: 'amber',
+    GOALS: 'teal',
+    CUSTOM: 'slate',
+  };
+  return <Badge tone={toneMap[category]}>{labelMap[category]}</Badge>;
+}
+
+export function GoalProjectionBadge({ status }: { status: GoalProjectionStatus }) {
+  const labelMap: Record<GoalProjectionStatus, string> = {
+    COMPLETED: 'COMPLETED',
+    ON_TRACK: 'ON TRACK',
+    BEHIND: 'BEHIND',
+    NO_CONTRIBUTION: 'NO CONTRIBUTION',
+  };
+  const toneMap: Record<GoalProjectionStatus, BadgeTone> = {
+    COMPLETED: 'emerald',
+    ON_TRACK: 'sky',
+    BEHIND: 'amber',
+    NO_CONTRIBUTION: 'slate',
+  };
+  return <Badge tone={toneMap[status]}>{labelMap[status]}</Badge>;
 }

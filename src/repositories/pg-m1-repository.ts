@@ -3,6 +3,7 @@ import { withTransaction } from '../db/pool';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
 import { HttpError } from '../http/errors';
 import { createPgM2Repositories } from './pg-m2-repository';
+import { createPgM3Repositories } from './pg-m3-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -251,10 +252,13 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
   const resolvePool = (): Pool =>
     typeof poolOrGetter === 'function' ? poolOrGetter() : poolOrGetter;
   const m2 = createPgM2Repositories(resolvePool);
+  const m3 = createPgM3Repositories(resolvePool);
 
   return {
     cards: m2.cards,
     forecast: m2.forecast,
+    buckets: m3.buckets,
+    goals: m3.goals,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(

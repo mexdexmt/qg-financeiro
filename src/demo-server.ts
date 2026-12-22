@@ -30,6 +30,18 @@ function demoAnchorDate(dayOfMonth: number): string {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
 }
 
+function demoFutureDate(monthsAhead: number, dayOfMonth = 28): string {
+  const now = new Date();
+  const totalMonths = now.getUTCFullYear() * 12 + now.getUTCMonth() + monthsAhead;
+  const year = Math.floor(totalMonths / 12);
+  const month = (totalMonths % 12) + 1;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+}
+
+function demoCurrentYearMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
 export async function seedDemoRepositories(): Promise<{
   readonly repositories: InMemoryM1Repositories;
   readonly userId: string;
@@ -111,6 +123,57 @@ export async function seedDemoRepositories(): Promise<{
     visibility: 'PRIVATE',
   });
 
+  const openingEquity = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Patrimônio Inicial',
+    type: 'EQUITY',
+    subtype: 'OPENING_BALANCE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  // Dedicated ASSET accounts backing Allocation Buckets (live drift & rebalance metrics)
+  const emergencyAsset = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'CDB Liquidez Diária',
+    type: 'ASSET',
+    subtype: 'SAVINGS',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const fixedIncomeAsset = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Tesouro IPCA+ 2035',
+    type: 'ASSET',
+    subtype: 'INVESTMENT',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const variableIncomeAsset = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Corretora Ações & ETFs',
+    type: 'ASSET',
+    subtype: 'INVESTMENT',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const goalsAsset = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Conta Metas & Viagens',
+    type: 'ASSET',
+    subtype: 'SAVINGS',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
   // 2. Seed balanced double-entry transactions yielding exact R$ 9.200,00 net liquid Checking balance
   // (+13.500,00 salary - 3.100,00 housing - 1.200,00 groceries = +9.200,00)
   const seedLedgerTxs: ReadonlyArray<{
@@ -148,6 +211,18 @@ export async function seedDemoRepositories(): Promise<{
       entries: [
         { accountId: groceriesExpense.id, amountCents: 120_000, memo: 'Feira e mercado' },
         { accountId: checking.id, amountCents: -120_000, memo: 'Pix débito' },
+      ],
+    },
+    {
+      key: 'demo-seed-opening-portfolio-04',
+      date: demoAnchorDate(1),
+      description: 'Saldo Inicial Carteira de Alocação',
+      entries: [
+        { accountId: emergencyAsset.id, amountCents: 2_800_000, memo: 'CDB 100% CDI' },
+        { accountId: fixedIncomeAsset.id, amountCents: 850_000, memo: 'Tesouro IPCA+' },
+        { accountId: variableIncomeAsset.id, amountCents: 1_100_000, memo: 'ETFs & Ações' },
+        { accountId: goalsAsset.id, amountCents: 250_000, memo: 'Fundo Viagens' },
+        { accountId: openingEquity.id, amountCents: -5_000_000, memo: 'Abertura patrimônio' },
       ],
     },
   ];
@@ -300,6 +375,94 @@ export async function seedDemoRepositories(): Promise<{
       dayOfMonth: item.dayOfMonth,
     });
   }
+
+  // 6. Seed Configurable Allocation Buckets (10_000 bps exact) linked to dedicated ASSET accounts
+  const bucketsResult = await repositories.buckets.replaceBuckets({
+    workspaceId,
+    ownerUserId: userId,
+    visibility: 'PRIVATE',
+    currency: 'BRL',
+    buckets: [
+      {
+        name: 'Reserva de Emergência',
+        category: 'EMERGENCY_RESERVE',
+        targetBps: 5_000,
+        linkedAccountId: emergencyAsset.id,
+        sortOrder: 0,
+      },
+      {
+        name: 'Renda Fixa IPCA+',
+        category: 'FIXED_INCOME',
+        targetBps: 2_000,
+        linkedAccountId: fixedIncomeAsset.id,
+        sortOrder: 1,
+      },
+      {
+        name: 'Renda Variável',
+        category: 'VARIABLE_INCOME',
+        targetBps: 2_200,
+        linkedAccountId: variableIncomeAsset.id,
+        sortOrder: 2,
+      },
+      {
+        name: 'Estilo de Vida & Metas',
+        category: 'GOALS',
+        targetBps: 800,
+        linkedAccountId: goalsAsset.id,
+        sortOrder: 3,
+      },
+    ],
+  });
+
+  const emergencyBucketId = bucketsResult.buckets[0]?.id ?? null;
+  const goalsBucketId = bucketsResult.buckets[3]?.id ?? null;
+  const currentMonth = demoCurrentYearMonth();
+
+  // 7. Seed 3 realistic Savings Goals (2 ledger-linked + 1 manual)
+  await repositories.goals.createGoal({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Reserva de Emergência (12 meses)',
+    currency: 'BRL',
+    targetCents: 4_800_000, // R$ 48.000,00
+    targetDate: demoFutureDate(12),
+    monthlyContributionCents: 200_000, // R$ 2.000,00/mês -> ON_TRACK
+    manualCurrentCents: 0,
+    allocationBucketId: emergencyBucketId,
+    linkedAccountId: emergencyAsset.id,
+    visibility: 'PRIVATE',
+    currentMonth,
+  });
+
+  await repositories.goals.createGoal({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Upgrade Home Office & Setup',
+    currency: 'BRL',
+    targetCents: 650_000, // R$ 6.500,00
+    targetDate: demoFutureDate(8),
+    monthlyContributionCents: 45_000, // R$ 450,00/mês -> BEHIND (needs 550/mês)
+    manualCurrentCents: 210_000, // R$ 2.100,00 saved manually
+    allocationBucketId: goalsBucketId,
+    linkedAccountId: null,
+    visibility: 'PRIVATE',
+    currentMonth,
+  });
+
+  await repositories.goals.createGoal({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Fundo Viagem Internacional',
+    currency: 'BRL',
+    targetCents: 1_200_000, // R$ 12.000,00
+    targetDate: demoFutureDate(10),
+    monthlyContributionCents: 110_000, // R$ 1.100,00/mês -> ON_TRACK
+    manualCurrentCents: 0,
+    allocationBucketId: goalsBucketId,
+    linkedAccountId: goalsAsset.id,
+    visibility: 'PRIVATE',
+    currentMonth,
+  });
 
   return { repositories, userId, workspaceId };
 }

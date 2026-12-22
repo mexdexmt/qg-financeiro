@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { loadEnv, parseCorsOrigins, type Env } from './config/env';
 import { getPool } from './db/pool';
 import { HttpError } from './http/errors';
+import { logger } from './logging/logger';
 import { createAuthMiddleware } from './middleware/auth';
 import {
   createRateLimitMiddleware,
@@ -16,8 +17,10 @@ import { createPgM1Repositories } from './repositories/pg-m1-repository';
 import type { M1Repositories } from './repositories/types';
 import { createAccountsRouter } from './routes/accounts';
 import { createAuthRouter } from './routes/auth';
+import { createBucketsRouter } from './routes/buckets';
 import { createCardsRouter } from './routes/cards';
 import { createForecastRouter } from './routes/forecast';
+import { createGoalsRouter } from './routes/goals';
 import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
@@ -149,6 +152,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
     apiRateLimiter,
     createForecastRouter({ forecastRepo: repositories.forecast }),
   );
+  app.use(
+    '/api/v1/buckets',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createBucketsRouter({ bucketsRepo: repositories.buckets }),
+  );
+  app.use(
+    '/api/v1/goals',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createGoalsRouter({ goalsRepo: repositories.goals }),
+  );
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'NOT_FOUND', message: 'Route not found' });
@@ -191,6 +208,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }
 
     const message = err instanceof Error ? err.message : 'Unexpected server error';
+    logger.error('Unhandled request error', {
+      method: _req.method,
+      path: _req.path,
+      errorName: err instanceof Error ? err.name : 'UnknownError',
+      errorMessage: env.NODE_ENV === 'development' ? message : 'Internal server error',
+    });
     res.status(500).json({
       error: 'INTERNAL_SERVER_ERROR',
       message: env.NODE_ENV === 'development' ? message : 'Internal server error',

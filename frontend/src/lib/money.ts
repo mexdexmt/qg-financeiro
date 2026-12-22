@@ -1,5 +1,7 @@
 export const MAX_AMOUNT_CENTS = 10_000_000_000_000 as const;
 export const MAX_INSTALLMENT_COUNT = 120 as const;
+export const BASIS_POINTS_TOTAL = 10_000 as const;
+export const MAX_ALLOCATION_BUCKETS = 20 as const;
 
 const formatterCache = new Map<string, Intl.NumberFormat>();
 const integerGroupFormatter = new Intl.NumberFormat('pt-BR', {
@@ -155,4 +157,70 @@ export function computePercentInt(usedCents: number, totalCents: number): number
   const scaled = (BigInt(usedCents) * 100n) / BigInt(totalCents);
   const num = Number(scaled);
   return num > 999 ? 999 : num;
+}
+
+/**
+ * Formats integer basis points (10_000 = 100.00%) into exact percentage text with zero float math.
+ */
+export function formatBpsPercent(
+  bps: number,
+  options: { showSign?: boolean; trimTrailingZeros?: boolean } = {},
+): string {
+  const { showSign = false, trimTrailingZeros = false } = options;
+  const safeBps = Number.isSafeInteger(bps) ? bps : Math.trunc(bps);
+  const isNegative = safeBps < 0;
+  const absBps = Math.abs(safeBps);
+  const whole = Math.floor(absBps / 100);
+  const frac = absBps % 100;
+  const sign = isNegative ? '-' : showSign && safeBps > 0 ? '+' : '';
+
+  if (trimTrailingZeros && frac === 0) {
+    return `${sign}${whole}%`;
+  }
+  const fracStr = String(frac).padStart(2, '0');
+  return `${sign}${whole}.${fracStr}%`;
+}
+
+/**
+ * Formats non-negative basis points as decimal input text without '%' (e.g. 3333 -> "33.33").
+ */
+export function formatBpsForInput(bps: number): string {
+  const safe = Number.isSafeInteger(bps) && bps >= 0 ? Math.min(bps, BASIS_POINTS_TOTAL) : 0;
+  const whole = Math.floor(safe / 100);
+  const frac = String(safe % 100).padStart(2, '0');
+  return `${whole}.${frac}`;
+}
+
+/**
+ * Parses a percentage string (e.g. "33.33", "33,33", "50", "12.5") into integer basis points [0..10_000]
+ * using strict string/integer splitting with zero floating-point multiplication.
+ */
+export function parsePercentInputToBps(raw: string): number {
+  const normalized = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+  if (!normalized) {
+    return 0;
+  }
+  const dotIdx = normalized.indexOf('.');
+  let wholeStr: string;
+  let fracStr: string;
+
+  if (dotIdx === -1) {
+    wholeStr = normalized;
+    fracStr = '';
+  } else {
+    wholeStr = normalized.slice(0, dotIdx);
+    fracStr = normalized.slice(dotIdx + 1).replace(/\./g, '');
+  }
+
+  const wholeVal = wholeStr.length > 0 ? Number.parseInt(wholeStr.slice(0, 3), 10) : 0;
+  const paddedFrac = fracStr.slice(0, 2).padEnd(2, '0');
+  const fracVal = Number.parseInt(paddedFrac, 10);
+
+  if (!Number.isSafeInteger(wholeVal) || !Number.isSafeInteger(fracVal)) {
+    return 0;
+  }
+
+  const bps = wholeVal * 100 + fracVal;
+  if (bps < 0) return 0;
+  return bps > BASIS_POINTS_TOTAL ? BASIS_POINTS_TOTAL : bps;
 }

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
 import { HttpError } from '../http/errors';
 import { createInMemoryM2Repositories } from './in-memory-m2-repository';
+import { createInMemoryM3Repositories } from './in-memory-m3-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -120,17 +121,21 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     };
   }
 
-  const m2 = createInMemoryM2Repositories({
+  const sharedState = {
     workspacesById,
     accountsById,
     transactionsById,
     transactionIdByIdempotency,
     getActiveMembershipSync,
-  });
+  };
+  const m2 = createInMemoryM2Repositories(sharedState);
+  const m3 = createInMemoryM3Repositories(sharedState);
 
   return {
     cards: m2.cards,
     forecast: m2.forecast,
+    buckets: m3.buckets,
+    goals: m3.goals,
     setCardArchived: m2.setCardArchived,
     createWorkspace(input) {
       const id = crypto.randomUUID();

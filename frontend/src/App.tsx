@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { PrivacyProvider } from './context/PrivacyContext';
 import { AccountsLedgerView } from './views/AccountsLedgerView';
 import { AuthView } from './views/AuthView';
+import { BucketsGoalsView } from './views/BucketsGoalsView';
 import { CardsView } from './views/CardsView';
 import { ForecastView } from './views/ForecastView';
 import { OverviewView } from './views/OverviewView';
@@ -49,6 +50,8 @@ function AppShell() {
           <CardsView key={`cards-${workspaceKey}`} />
         ) : activeTab === 'forecast' ? (
           <ForecastView key={`forecast-${workspaceKey}`} />
+        ) : activeTab === 'buckets' ? (
+          <BucketsGoalsView key={`buckets-${workspaceKey}`} />
         ) : (
           <AccountsLedgerView key={`ledger-${workspaceKey}`} />
         )}

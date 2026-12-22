@@ -10,6 +10,7 @@
     "src/demo-server.ts",
     "src/repositories/in-memory-m1-repository.ts",
     "src/repositories/in-memory-m2-repository.ts",
+    "src/repositories/in-memory-m3-repository.ts",
     "tests/**/*.ts",
     "node_modules",
     "dist",

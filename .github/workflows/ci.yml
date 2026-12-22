@@ -29,6 +29,7 @@ jobs:
           test ! -f dist/demo-server.js
           test ! -f dist/repositories/in-memory-m1-repository.js
           test ! -f dist/repositories/in-memory-m2-repository.js
+          test ! -f dist/repositories/in-memory-m3-repository.js
       - run: npm test
 
   frontend-verify:

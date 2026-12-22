@@ -1,5 +1,6 @@
 import { Pool, type PoolClient } from 'pg';
 import { loadEnv } from '../config/env';
+import { logger } from '../logging/logger';
 
 export type { PoolClient } from 'pg';
 
@@ -29,11 +30,11 @@ export function getPool(): Pool {
       ssl: env.DATABASE_SSL ? { rejectUnauthorized: true } : undefined,
     });
 
-    // Prevent unhandled 'error' events on idle clients from terminating the process (QG-SEC-013)
+    // Prevent unhandled 'error' events on idle clients from terminating the process (QG-SEC-013, QG-SEC-016)
     pool.on('error', (err: Error) => {
-      console.error(
-        `[qg-financeiro] idle PostgreSQL client error (code=${sanitizePoolErrorCode(err)})`,
-      );
+      logger.error('Idle PostgreSQL client error', {
+        code: sanitizePoolErrorCode(err),
+      });
     });
   }
   return pool;

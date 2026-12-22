@@ -4,32 +4,43 @@ import type {
   AccountType,
   ApiErrorDetail,
   ApiErrorEnvelope,
+  ApplySplitRequest,
+  ApplySplitResponse,
   CardPurchaseResponse,
   CashflowForecastResponse,
   CreateAccountRequest,
   CreateCardPurchaseRequest,
   CreateCardRequest,
   CreateCardResponse,
+  CreateGoalRequest,
   CreateRecurringCashflowRequest,
   CreateTransactionRequest,
+  DeleteGoalResponse,
   DeleteRecurringCashflowResponse,
   HealthResponse,
   InstallmentPlanStatus,
   LedgerTransaction,
   ListAccountsResponse,
+  ListBucketsResponse,
   ListCardInstallmentsResponse,
   ListCardsResponse,
   ListCardStatementsResponse,
+  ListGoalsResponse,
   ListRecurringCashflowsResponse,
   ListTransactionsResponse,
   LoginRequest,
   LoginResponse,
   PayStatementRequest,
   PayStatementResponse,
+  PreviewSplitRequest,
+  PreviewSplitResponse,
   RecurringCashflowItem,
   RegisterRequest,
   RegisterResponse,
+  ReplaceBucketsRequest,
+  SavingsGoalItem,
   StatementStatus,
+  UpdateGoalRequest,
   Visibility,
   WorkspacesMeResponse,
 } from './types';
@@ -99,7 +110,7 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 }
 
 interface InternalRequestOptions {
-  method: 'GET' | 'POST' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   body?: unknown;
   auth?: boolean;
@@ -447,6 +458,98 @@ export const api = {
     const res = await request<DeleteRecurringCashflowResponse>({
       method: 'DELETE',
       path: `/api/v1/forecast/recurring/${encodeURIComponent(recurringId)}`,
+    });
+    return res.data;
+  },
+
+  // M3: Allocation Buckets (10_000 bps)
+  listBuckets: async (params: {
+    workspace_id: string;
+    currency?: string;
+    visibility?: Visibility;
+  }): Promise<ListBucketsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      currency: params.currency,
+      visibility: params.visibility,
+    });
+    const res = await request<ListBucketsResponse>({
+      method: 'GET',
+      path: `/api/v1/buckets${qs}`,
+    });
+    return res.data;
+  },
+
+  replaceBuckets: async (payload: ReplaceBucketsRequest): Promise<ListBucketsResponse> => {
+    const res = await request<ListBucketsResponse>({
+      method: 'PUT',
+      path: '/api/v1/buckets',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  previewBucketSplit: async (payload: PreviewSplitRequest): Promise<PreviewSplitResponse> => {
+    const res = await request<PreviewSplitResponse>({
+      method: 'POST',
+      path: '/api/v1/buckets/preview-split',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  applyBucketSplit: async (
+    payload: ApplySplitRequest,
+    idempotencyKey: string,
+  ): Promise<RequestResult<ApplySplitResponse>> => {
+    return request<ApplySplitResponse>({
+      method: 'POST',
+      path: '/api/v1/buckets/apply-split',
+      body: payload,
+      idempotencyKey,
+    });
+  },
+
+  // M3: Savings Goals
+  listGoals: async (params: {
+    workspace_id: string;
+    currency?: string;
+    include_inactive?: boolean;
+  }): Promise<ListGoalsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      currency: params.currency,
+      include_inactive: params.include_inactive ? 'true' : undefined,
+    });
+    const res = await request<ListGoalsResponse>({
+      method: 'GET',
+      path: `/api/v1/goals${qs}`,
+    });
+    return res.data;
+  },
+
+  createGoal: async (payload: CreateGoalRequest): Promise<SavingsGoalItem> => {
+    const res = await request<SavingsGoalItem>({
+      method: 'POST',
+      path: '/api/v1/goals',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  updateGoal: async (goalId: string, payload: UpdateGoalRequest): Promise<SavingsGoalItem> => {
+    const res = await request<SavingsGoalItem>({
+      method: 'PATCH',
+      path: `/api/v1/goals/${encodeURIComponent(goalId)}`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  deleteGoal: async (goalId: string): Promise<DeleteGoalResponse> => {
+    const res = await request<DeleteGoalResponse>({
+      method: 'DELETE',
+      path: `/api/v1/goals/${encodeURIComponent(goalId)}`,
     });
     return res.data;
   },

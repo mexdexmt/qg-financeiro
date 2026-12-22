@@ -441,3 +441,199 @@ export interface DeleteRecurringCashflowResponse {
   id: string;
   is_active: false;
 }
+
+// ============================================================================
+// M3: ALLOCATION BUCKETS (10_000 BPS) & SAVINGS GOALS
+// ============================================================================
+
+export type BucketCategory =
+  | 'EMERGENCY_RESERVE'
+  | 'FIXED_INCOME'
+  | 'VARIABLE_INCOME'
+  | 'ESSENTIALS'
+  | 'GOALS'
+  | 'CUSTOM';
+
+export type GoalProjectionStatus = 'COMPLETED' | 'ON_TRACK' | 'BEHIND' | 'NO_CONTRIBUTION';
+export type GoalStatus = 'ACTIVE' | 'ACHIEVED' | 'PAUSED' | 'ARCHIVED';
+
+export interface AllocationBucketItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  name: string;
+  category: BucketCategory;
+  target_bps: number;
+  linked_account_id: string | null;
+  linked_account_name: string | null;
+  actual_cents: number;
+  actual_bps: number;
+  drift_bps: number;
+  target_cents: number;
+  rebalance_delta_cents: number;
+  visibility: Visibility;
+  sort_order: number;
+}
+
+export interface BucketsSummary {
+  total_allocated_assets_cents: number;
+  target_bps_total: number;
+  is_configured: boolean;
+  max_abs_drift_bps: number;
+}
+
+export interface ListBucketsResponse {
+  workspace_id: string;
+  currency: string;
+  visibility: Visibility | null;
+  buckets: AllocationBucketItem[];
+  summary: BucketsSummary;
+}
+
+export interface ReplaceBucketItemInput {
+  id?: string;
+  name: string;
+  category?: BucketCategory;
+  target_bps: number;
+  linked_account_id?: string | null;
+  sort_order?: number;
+}
+
+export interface ReplaceBucketsRequest {
+  workspace_id: string;
+  visibility?: Visibility;
+  currency?: string;
+  buckets: ReplaceBucketItemInput[];
+}
+
+export interface PreviewSplitRequest {
+  workspace_id: string;
+  total_cents: number;
+  currency?: string;
+  visibility?: Visibility;
+}
+
+export interface PreviewSplitAllocationItem {
+  bucket_id: string;
+  name: string;
+  target_bps: number;
+  allocated_cents: number;
+  linked_account_id: string | null;
+  linked_account_name: string | null;
+}
+
+export interface PreviewSplitResponse {
+  workspace_id: string;
+  currency: string;
+  visibility: Visibility;
+  total_cents: number;
+  allocations: PreviewSplitAllocationItem[];
+}
+
+export interface ApplySplitRequest {
+  workspace_id: string;
+  source_account_id: string;
+  total_cents: number;
+  effective_date: string;
+  description?: string;
+  currency?: string;
+  visibility?: Visibility;
+}
+
+export interface ApplySplitAllocationItem {
+  bucket_id: string;
+  name: string;
+  target_bps: number;
+  allocated_cents: number;
+  transferred_cents: number;
+  retained_in_source: boolean;
+  target_account_id: string | null;
+}
+
+export interface ApplySplitResponse {
+  execution_id: string;
+  workspace_id: string;
+  source_account_id: string;
+  ledger_transaction_id: string;
+  idempotency_key: string;
+  currency: string;
+  visibility: Visibility;
+  effective_date: string;
+  description: string;
+  total_cents: number;
+  net_transferred_cents: number;
+  retained_in_source_cents: number;
+  allocations: ApplySplitAllocationItem[];
+  created_at: string;
+}
+
+export interface SavingsGoalItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  name: string;
+  currency: string;
+  target_cents: number;
+  current_cents: number;
+  manual_current_cents: number;
+  remaining_cents: number;
+  progress_bps: number;
+  target_date: string | null;
+  monthly_contribution_cents: number;
+  required_monthly_cents: number | null;
+  months_to_completion: number | null;
+  estimated_completion_month: string | null;
+  projection_status: GoalProjectionStatus;
+  allocation_bucket_id: string | null;
+  linked_account_id: string | null;
+  linked_account_name: string | null;
+  visibility: Visibility;
+  status: GoalStatus;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface GoalsSummary {
+  total_target_cents: number;
+  total_current_cents: number;
+  total_remaining_cents: number;
+  completed_count: number;
+  active_count: number;
+}
+
+export interface ListGoalsResponse {
+  workspace_id: string;
+  current_month: string;
+  goals: SavingsGoalItem[];
+  summary: GoalsSummary;
+  count: number;
+}
+
+export interface CreateGoalRequest {
+  workspace_id: string;
+  name: string;
+  currency: string;
+  target_cents: number;
+  target_date: string | null;
+  monthly_contribution_cents: number;
+  manual_current_cents: number;
+  allocation_bucket_id: string | null;
+  linked_account_id: string | null;
+  visibility: Visibility;
+}
+
+export interface UpdateGoalRequest {
+  name?: string;
+  target_cents?: number;
+  target_date?: string | null;
+  monthly_contribution_cents?: number;
+  manual_current_cents?: number;
+  allocation_bucket_id?: string | null;
+  linked_account_id?: string | null;
+  status?: 'ACTIVE' | 'PAUSED';
+}
+
+export interface DeleteGoalResponse {
+  id: string;
+  is_active: false;
+}
