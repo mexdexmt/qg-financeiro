@@ -749,8 +749,16 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
               throw new HttpError(422, 'CURRENCY_MISMATCH', 'Unable to determine transaction currency');
             }
 
-            // 4. Reversal verification with row lock on target transaction (BR-113, QG-SEC-018, QG-SEC-024)
+            // 4. Reversal verification with transaction-scoped advisory lock (BR-113, QG-SEC-003, QG-SEC-018, QG-SEC-024):
+            // Uses pg_advisory_xact_lock instead of FOR UPDATE so least-privilege qg_app never needs UPDATE on append-only ledger_transactions.
             if (input.reversalOfTransactionId !== null) {
+              await client.query(
+                `SELECT pg_advisory_xact_lock(
+                   hashtextextended('qg_reversal:' || $1::text || ':' || $2::text, 0::bigint)
+                 )`,
+                [input.workspaceId, input.reversalOfTransactionId],
+              );
+
               const targetRes = await client.query<{
                 id: string;
                 owner_user_id: string;
@@ -761,12 +769,11 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
                 `SELECT id, owner_user_id, currency, visibility, reversal_of_transaction_id
                    FROM public.ledger_transactions
                   WHERE id = $1
-                    AND workspace_id = $2
-                    FOR UPDATE`,
+                    AND workspace_id = $2`,
                 [input.reversalOfTransactionId, input.workspaceId],
               );
 
-              // Re-check idempotency after locking target transaction BEFORE existingReversalRes
+              // Re-check idempotency after acquiring reversal advisory lock BEFORE existingReversalRes
               // so concurrent identical reversal retries return 200 Idempotency-Replayed: true (QG-SEC-024)
               const postTargetLockReplay = await findExistingIdempotentTransaction(
                 client,
