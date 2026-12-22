@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { withTransaction } from '../db/pool';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
 import { HttpError } from '../http/errors';
+import { createPgM2Repositories } from './pg-m2-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -249,8 +250,11 @@ async function findExistingIdempotentTransaction(
 export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Repositories {
   const resolvePool = (): Pool =>
     typeof poolOrGetter === 'function' ? poolOrGetter() : poolOrGetter;
+  const m2 = createPgM2Repositories(resolvePool);
 
   return {
+    cards: m2.cards,
+    forecast: m2.forecast,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(

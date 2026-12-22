@@ -1,0 +1,453 @@
+import type {
+  Account,
+  AccountBalanceResponse,
+  AccountType,
+  ApiErrorDetail,
+  ApiErrorEnvelope,
+  CardPurchaseResponse,
+  CashflowForecastResponse,
+  CreateAccountRequest,
+  CreateCardPurchaseRequest,
+  CreateCardRequest,
+  CreateCardResponse,
+  CreateRecurringCashflowRequest,
+  CreateTransactionRequest,
+  DeleteRecurringCashflowResponse,
+  HealthResponse,
+  InstallmentPlanStatus,
+  LedgerTransaction,
+  ListAccountsResponse,
+  ListCardInstallmentsResponse,
+  ListCardsResponse,
+  ListCardStatementsResponse,
+  ListRecurringCashflowsResponse,
+  ListTransactionsResponse,
+  LoginRequest,
+  LoginResponse,
+  PayStatementRequest,
+  PayStatementResponse,
+  RecurringCashflowItem,
+  RegisterRequest,
+  RegisterResponse,
+  StatementStatus,
+  Visibility,
+  WorkspacesMeResponse,
+} from './types';
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly details?: ApiErrorDetail[];
+  public readonly retryAfterSeconds?: number;
+
+  constructor(params: {
+    status: number;
+    code: string;
+    message: string;
+    details?: ApiErrorDetail[];
+    retryAfterSeconds?: number;
+  }) {
+    super(params.message);
+    this.name = 'ApiClientError';
+    this.status = params.status;
+    this.code = params.code;
+    this.details = params.details;
+    this.retryAfterSeconds = params.retryAfterSeconds;
+  }
+}
+
+export interface RequestResult<T> {
+  data: T;
+  replayed: boolean;
+}
+
+const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
+
+let activeAccessToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setApiAccessToken(token: string | null): void {
+  activeAccessToken = token;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+export function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const [key, val] of Object.entries(params)) {
+    if (val !== undefined && val !== '') {
+      sp.set(key, String(val));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+}
+
+interface InternalRequestOptions {
+  method: 'GET' | 'POST' | 'DELETE';
+  path: string;
+  body?: unknown;
+  auth?: boolean;
+  idempotencyKey?: string;
+}
+
+async function request<T>(options: InternalRequestOptions): Promise<RequestResult<T>> {
+  const { method, path, body, auth = true, idempotencyKey } = options;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (auth && activeAccessToken) {
+    headers['Authorization'] = `Bearer ${activeAccessToken}`;
+  }
+
+  if (idempotencyKey) {
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiClientError({
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message:
+        'Unable to reach the QG Financeiro API. Ensure the backend server is running locally on http://127.0.0.1:3000.',
+    });
+  }
+
+  const replayed = response.headers.get('Idempotency-Replayed') === 'true';
+  const retryAfterRaw = response.headers.get('Retry-After');
+  const retryAfterParsed = retryAfterRaw ? Number.parseInt(retryAfterRaw, 10) : NaN;
+  const retryAfterSeconds =
+    Number.isFinite(retryAfterParsed) && retryAfterParsed > 0 ? retryAfterParsed : undefined;
+
+  let parsedBody: unknown = null;
+  const contentType = response.headers.get('Content-Type') ?? '';
+  if (contentType.includes('application/json')) {
+    try {
+      parsedBody = await response.json();
+    } catch {
+      parsedBody = null;
+    }
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 && auth && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+
+    const envelope =
+      parsedBody && typeof parsedBody === 'object' ? (parsedBody as Partial<ApiErrorEnvelope>) : {};
+
+    throw new ApiClientError({
+      status: response.status,
+      code: typeof envelope.error === 'string' ? envelope.error : `HTTP_${response.status}`,
+      message:
+        typeof envelope.message === 'string'
+          ? envelope.message
+          : response.status === 502 || response.status === 503 || response.status === 504
+            ? 'QG Financeiro API service is currently unavailable.'
+            : `Request failed with status ${response.status}.`,
+      details: Array.isArray(envelope.details) ? envelope.details : undefined,
+      retryAfterSeconds,
+    });
+  }
+
+  return {
+    data: parsedBody as T,
+    replayed,
+  };
+}
+
+export const api = {
+  // Health
+  getHealth: async (): Promise<HealthResponse> => {
+    const res = await request<HealthResponse>({
+      method: 'GET',
+      path: '/health',
+      auth: false,
+    });
+    return res.data;
+  },
+
+  // Auth
+  login: async (payload: LoginRequest): Promise<LoginResponse> => {
+    const res = await request<LoginResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/login',
+      body: payload,
+      auth: false,
+    });
+    return res.data;
+  },
+
+  register: async (payload: RegisterRequest): Promise<RegisterResponse> => {
+    const res = await request<RegisterResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: payload,
+      auth: false,
+    });
+    return res.data;
+  },
+
+  // Workspaces
+  getWorkspacesMe: async (): Promise<WorkspacesMeResponse> => {
+    const res = await request<WorkspacesMeResponse>({
+      method: 'GET',
+      path: '/api/v1/workspaces/me',
+    });
+    return res.data;
+  },
+
+  // Accounts & Balances
+  listAccounts: async (params: {
+    workspace_id: string;
+    type?: AccountType;
+    visibility?: Visibility;
+    include_archived?: boolean;
+  }): Promise<ListAccountsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      type: params.type,
+      visibility: params.visibility,
+      include_archived: params.include_archived ? 'true' : undefined,
+    });
+    const res = await request<ListAccountsResponse>({
+      method: 'GET',
+      path: `/api/v1/accounts${qs}`,
+    });
+    return res.data;
+  },
+
+  createAccount: async (payload: CreateAccountRequest): Promise<Account> => {
+    const res = await request<Account>({
+      method: 'POST',
+      path: '/api/v1/accounts',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  getAccountBalance: async (
+    accountId: string,
+    asOf?: string,
+  ): Promise<AccountBalanceResponse> => {
+    const qs = buildQuery({ as_of: asOf });
+    const res = await request<AccountBalanceResponse>({
+      method: 'GET',
+      path: `/api/v1/accounts/${encodeURIComponent(accountId)}/balance${qs}`,
+    });
+    return res.data;
+  },
+
+  // Ledger Transactions
+  listTransactions: async (params: {
+    workspace_id: string;
+    account_id?: string;
+    from_date?: string;
+    to_date?: string;
+    visibility?: Visibility;
+    limit?: number;
+    offset?: number;
+  }): Promise<ListTransactionsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      account_id: params.account_id,
+      from_date: params.from_date,
+      to_date: params.to_date,
+      visibility: params.visibility,
+      limit: params.limit,
+      offset: params.offset,
+    });
+    const res = await request<ListTransactionsResponse>({
+      method: 'GET',
+      path: `/api/v1/transactions${qs}`,
+    });
+    return res.data;
+  },
+
+  createTransaction: async (
+    payload: CreateTransactionRequest,
+    idempotencyKey: string,
+  ): Promise<RequestResult<LedgerTransaction>> => {
+    return request<LedgerTransaction>({
+      method: 'POST',
+      path: '/api/v1/transactions',
+      body: payload,
+      idempotencyKey,
+    });
+  },
+
+  // Credit Cards & Parcelas
+  listCards: async (params: {
+    workspace_id: string;
+    include_archived?: boolean;
+  }): Promise<ListCardsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      include_archived: params.include_archived ? 'true' : undefined,
+    });
+    const res = await request<ListCardsResponse>({
+      method: 'GET',
+      path: `/api/v1/cards${qs}`,
+    });
+    return res.data;
+  },
+
+  createCard: async (payload: CreateCardRequest): Promise<CreateCardResponse> => {
+    const res = await request<CreateCardResponse>({
+      method: 'POST',
+      path: '/api/v1/cards',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  createCardPurchase: async (
+    cardId: string,
+    payload: CreateCardPurchaseRequest,
+    idempotencyKey: string,
+  ): Promise<RequestResult<CardPurchaseResponse>> => {
+    return request<CardPurchaseResponse>({
+      method: 'POST',
+      path: `/api/v1/cards/${encodeURIComponent(cardId)}/purchases`,
+      body: payload,
+      idempotencyKey,
+    });
+  },
+
+  listCardStatements: async (
+    cardId: string,
+    params?: {
+      status?: StatementStatus;
+      from_month?: string;
+      to_month?: string;
+    },
+  ): Promise<ListCardStatementsResponse> => {
+    const qs = buildQuery({
+      status: params?.status,
+      from_month: params?.from_month,
+      to_month: params?.to_month,
+    });
+    const res = await request<ListCardStatementsResponse>({
+      method: 'GET',
+      path: `/api/v1/cards/${encodeURIComponent(cardId)}/statements${qs}`,
+    });
+    return res.data;
+  },
+
+  payCardStatement: async (
+    cardId: string,
+    statementId: string,
+    payload: PayStatementRequest,
+    idempotencyKey: string,
+  ): Promise<RequestResult<PayStatementResponse>> => {
+    return request<PayStatementResponse>({
+      method: 'POST',
+      path: `/api/v1/cards/${encodeURIComponent(cardId)}/statements/${encodeURIComponent(statementId)}/pay`,
+      body: payload,
+      idempotencyKey,
+    });
+  },
+
+  listCardInstallments: async (
+    cardId: string,
+    status: InstallmentPlanStatus | 'ALL' = 'ACTIVE',
+  ): Promise<ListCardInstallmentsResponse> => {
+    const qs = buildQuery({ status });
+    const res = await request<ListCardInstallmentsResponse>({
+      method: 'GET',
+      path: `/api/v1/cards/${encodeURIComponent(cardId)}/installments${qs}`,
+    });
+    return res.data;
+  },
+
+  // Cash-Flow Forecast & Recurring Cashflows
+  getCashflowForecast: async (params: {
+    workspace_id: string;
+    months?: number;
+    from_month?: string;
+    currency?: string;
+    expected_monthly_income_cents?: number;
+    expected_monthly_fixed_expenses_cents?: number;
+  }): Promise<CashflowForecastResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      months: params.months,
+      from_month: params.from_month,
+      currency: params.currency,
+      expected_monthly_income_cents: params.expected_monthly_income_cents,
+      expected_monthly_fixed_expenses_cents: params.expected_monthly_fixed_expenses_cents,
+    });
+    const res = await request<CashflowForecastResponse>({
+      method: 'GET',
+      path: `/api/v1/forecast/cashflow${qs}`,
+    });
+    return res.data;
+  },
+
+  listRecurringCashflows: async (params: {
+    workspace_id: string;
+    currency?: string;
+  }): Promise<ListRecurringCashflowsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      currency: params.currency,
+    });
+    const res = await request<ListRecurringCashflowsResponse>({
+      method: 'GET',
+      path: `/api/v1/forecast/recurring${qs}`,
+    });
+    return res.data;
+  },
+
+  createRecurringCashflow: async (
+    payload: CreateRecurringCashflowRequest,
+  ): Promise<RecurringCashflowItem> => {
+    const res = await request<RecurringCashflowItem>({
+      method: 'POST',
+      path: '/api/v1/forecast/recurring',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  deleteRecurringCashflow: async (
+    recurringId: string,
+  ): Promise<DeleteRecurringCashflowResponse> => {
+    const res = await request<DeleteRecurringCashflowResponse>({
+      method: 'DELETE',
+      path: `/api/v1/forecast/recurring/${encodeURIComponent(recurringId)}`,
+    });
+    return res.data;
+  },
+};

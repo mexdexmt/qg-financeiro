@@ -16,6 +16,8 @@ import { createPgM1Repositories } from './repositories/pg-m1-repository';
 import type { M1Repositories } from './repositories/types';
 import { createAccountsRouter } from './routes/accounts';
 import { createAuthRouter } from './routes/auth';
+import { createCardsRouter } from './routes/cards';
+import { createForecastRouter } from './routes/forecast';
 import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
@@ -132,6 +134,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
     requireAuth,
     apiRateLimiter,
     createTransactionsRouter({ ledgerRepo: repositories.ledger }),
+  );
+  app.use(
+    '/api/v1/cards',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createCardsRouter({ cardsRepo: repositories.cards }),
+  );
+  app.use(
+    '/api/v1/forecast',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createForecastRouter({ forecastRepo: repositories.forecast }),
   );
 
   app.use((_req, res) => {

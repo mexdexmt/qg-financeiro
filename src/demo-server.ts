@@ -1,0 +1,377 @@
+import { createApp } from './app';
+import { loadEnv } from './config/env';
+import {
+  createInMemoryM1Repositories,
+  type InMemoryM1Repositories,
+} from './repositories/in-memory-m1-repository';
+import {
+  computeCardPurchaseRequestHash,
+  computeTransactionRequestHash,
+} from './repositories/types';
+import { hashPassword } from './security/password';
+
+export const DEMO_USER_EMAIL = 'demo@qgfinanceiro.local';
+export const DEMO_USER_PASSWORD = 'DemoBanking!2026';
+export const DEMO_USER_DISPLAY_NAME = 'QG Demo User';
+
+function assertNotProduction(): void {
+  const rawNodeEnv = process.env['NODE_ENV']?.trim().toLowerCase();
+  if (rawNodeEnv === 'production') {
+    throw new Error(
+      '[qg-financeiro:demo] REFUSING TO START: local demo server is strictly forbidden in NODE_ENV=production',
+    );
+  }
+}
+
+function demoAnchorDate(dayOfMonth: number): string {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+}
+
+export async function seedDemoRepositories(): Promise<{
+  readonly repositories: InMemoryM1Repositories;
+  readonly userId: string;
+  readonly workspaceId: string;
+}> {
+  assertNotProduction();
+
+  const repositories = createInMemoryM1Repositories();
+  const passwordHash = await hashPassword(DEMO_USER_PASSWORD);
+
+  const registered = await repositories.auth.registerUserWithPersonalWorkspace({
+    email: DEMO_USER_EMAIL,
+    passwordHash,
+    displayName: DEMO_USER_DISPLAY_NAME,
+    allowPublicRegistration: true,
+  });
+
+  const userId = registered.user.id;
+  const workspaceId = registered.defaultWorkspace.id;
+
+  // 1. Chart of Accounts (ASSET, INCOME, EXPENSE)
+  const checking = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Conta Corrente Principal',
+    type: 'ASSET',
+    subtype: 'CHECKING',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const salaryIncome = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Salário Mensal',
+    type: 'INCOME',
+    subtype: 'SALARY',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const housingExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Moradia & Contas',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const groceriesExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Supermercado',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const electronicsExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Eletrônicos & Casa',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const insuranceExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Seguros & Proteção',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  // 2. Seed balanced double-entry transactions yielding exact R$ 9.200,00 net liquid Checking balance
+  // (+13.500,00 salary - 3.100,00 housing - 1.200,00 groceries = +9.200,00)
+  const seedLedgerTxs: ReadonlyArray<{
+    readonly key: string;
+    readonly date: string;
+    readonly description: string;
+    readonly entries: ReadonlyArray<{
+      readonly accountId: string;
+      readonly amountCents: number;
+      readonly memo: string | null;
+    }>;
+  }> = [
+    {
+      key: 'demo-seed-salary-01',
+      date: demoAnchorDate(1),
+      description: 'Crédito Salário Mensal',
+      entries: [
+        { accountId: checking.id, amountCents: 1_350_000, memo: 'Salário líquido' },
+        { accountId: salaryIncome.id, amountCents: -1_350_000, memo: 'Folha mensal' },
+      ],
+    },
+    {
+      key: 'demo-seed-housing-02',
+      date: demoAnchorDate(3),
+      description: 'Aluguel e Condomínio',
+      entries: [
+        { accountId: housingExpense.id, amountCents: 310_000, memo: 'Aluguel + condomínio' },
+        { accountId: checking.id, amountCents: -310_000, memo: 'Débito automático' },
+      ],
+    },
+    {
+      key: 'demo-seed-groceries-03',
+      date: demoAnchorDate(5),
+      description: 'Compras do Mês Supermercado',
+      entries: [
+        { accountId: groceriesExpense.id, amountCents: 120_000, memo: 'Feira e mercado' },
+        { accountId: checking.id, amountCents: -120_000, memo: 'Pix débito' },
+      ],
+    },
+  ];
+
+  for (const tx of seedLedgerTxs) {
+    const requestHash = computeTransactionRequestHash({
+      workspaceId,
+      effectiveDate: tx.date,
+      description: tx.description,
+      visibility: 'PRIVATE',
+      reversalOfTransactionId: null,
+      entries: tx.entries,
+    });
+    await repositories.ledger.createLedgerTransaction({
+      workspaceId,
+      ownerUserId: userId,
+      idempotencyKey: tx.key,
+      requestHash,
+      effectiveDate: tx.date,
+      description: tx.description,
+      visibility: 'PRIVATE',
+      reversalOfTransactionId: null,
+      entries: tx.entries,
+    });
+  }
+
+  // 3. Seed 2 Credit Cards with auto-provisioned LIABILITY accounts
+  const nubank = await repositories.cards.createCard({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Nubank Platinum',
+    lastFour: '4821',
+    currency: 'BRL',
+    creditLimitCents: 1_200_000, // R$ 12.000,00
+    closingDay: 25,
+    dueDay: 5,
+    visibility: 'PRIVATE',
+    autoCreateAccount: true,
+  });
+
+  const inter = await repositories.cards.createCard({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Inter Black',
+    lastFour: '9042',
+    currency: 'BRL',
+    creditLimitCents: 800_000, // R$ 8.000,00
+    closingDay: 10,
+    dueDay: 17,
+    visibility: 'PRIVATE',
+    autoCreateAccount: true,
+  });
+
+  // 4. Seed 4 realistic active installment plans (3x..12x) spanning 6-12 month forecast
+  const demoPurchases: ReadonlyArray<{
+    readonly key: string;
+    readonly cardId: string;
+    readonly description: string;
+    readonly purchaseDate: string;
+    readonly totalCents: number;
+    readonly installmentCount: number;
+    readonly expenseAccountId: string;
+  }> = [
+    {
+      key: 'demo-purchase-monitor-12x',
+      cardId: nubank.id,
+      description: 'Monitor Workstation 4K',
+      purchaseDate: demoAnchorDate(4),
+      totalCents: 360_000, // R$ 3.600,00 in 12x
+      installmentCount: 12,
+      expenseAccountId: electronicsExpense.id,
+    },
+    {
+      key: 'demo-purchase-appliance-6x',
+      cardId: nubank.id,
+      description: 'Eletrodoméstico Cozinha',
+      purchaseDate: demoAnchorDate(6),
+      totalCents: 210_000, // R$ 2.100,00 in 6x
+      installmentCount: 6,
+      expenseAccountId: electronicsExpense.id,
+    },
+    {
+      key: 'demo-purchase-grocery-3x',
+      cardId: inter.id,
+      description: 'Estoque Supermercado Atacado',
+      purchaseDate: demoAnchorDate(2),
+      totalCents: 96_000, // R$ 960,00 in 3x
+      installmentCount: 3,
+      expenseAccountId: groceriesExpense.id,
+    },
+    {
+      key: 'demo-purchase-insurance-10x',
+      cardId: inter.id,
+      description: 'Seguro Residencial Anual',
+      purchaseDate: demoAnchorDate(5),
+      totalCents: 185_000, // R$ 1.850,00 in 10x
+      installmentCount: 10,
+      expenseAccountId: insuranceExpense.id,
+    },
+  ];
+
+  for (const p of demoPurchases) {
+    const requestHash = computeCardPurchaseRequestHash({
+      cardId: p.cardId,
+      description: p.description,
+      purchaseDate: p.purchaseDate,
+      totalCents: p.totalCents,
+      installmentCount: p.installmentCount,
+      expenseAccountId: p.expenseAccountId,
+      remainderStrategy: 'FIRST',
+      allowOverLimit: false,
+    });
+    await repositories.cards.createCardPurchase({
+      cardId: p.cardId,
+      ownerUserId: userId,
+      idempotencyKey: p.key,
+      requestHash,
+      description: p.description,
+      purchaseDate: p.purchaseDate,
+      totalCents: p.totalCents,
+      installmentCount: p.installmentCount,
+      expenseAccountId: p.expenseAccountId,
+      remainderStrategy: 'FIRST',
+      allowOverLimit: false,
+    });
+  }
+
+  // 5. Seed recurring monthly cash-flows for the 6-12 month forecast
+  const recurringItems: ReadonlyArray<{
+    readonly name: string;
+    readonly direction: 'INCOME' | 'EXPENSE';
+    readonly amountCents: number;
+    readonly dayOfMonth: number;
+  }> = [
+    { name: 'Salário Líquido Mensal', direction: 'INCOME', amountCents: 1_150_000, dayOfMonth: 5 },
+    { name: 'Aluguel & Condomínio', direction: 'EXPENSE', amountCents: 320_000, dayOfMonth: 10 },
+    { name: 'Energia, Água & Internet', direction: 'EXPENSE', amountCents: 65_000, dayOfMonth: 15 },
+    { name: 'Alimentação & Mercado Base', direction: 'EXPENSE', amountCents: 180_000, dayOfMonth: 20 },
+  ];
+
+  for (const item of recurringItems) {
+    await repositories.forecast.createRecurringCashflow({
+      workspaceId,
+      ownerUserId: userId,
+      visibility: 'PRIVATE',
+      name: item.name,
+      direction: item.direction,
+      amountCents: item.amountCents,
+      currency: 'BRL',
+      dayOfMonth: item.dayOfMonth,
+    });
+  }
+
+  return { repositories, userId, workspaceId };
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
+
+export function resolveDemoBindHost(rawHost: string | undefined = process.env['HOST']): '127.0.0.1' | '::1' {
+  if (rawHost === undefined || rawHost.trim() === '') {
+    return '127.0.0.1';
+  }
+  const normalized = rawHost.trim();
+  if (!LOOPBACK_HOSTS.has(normalized)) {
+    throw new Error(
+      `[qg-financeiro:demo] REFUSING TO START: non-loopback HOST "${normalized}" is forbidden in demo mode (only 127.0.0.1 or ::1 allowed)`,
+    );
+  }
+  return normalized as '127.0.0.1' | '::1';
+}
+
+async function startDemoServer(): Promise<void> {
+  assertNotProduction();
+  const bindHost = resolveDemoBindHost(process.env['HOST']);
+
+  const env = loadEnv({
+    ...process.env,
+    NODE_ENV: 'development',
+    HOST: bindHost,
+    PORT: process.env['PORT'] ?? '3000',
+    CORS_ORIGIN:
+      process.env['CORS_ORIGIN'] ?? 'http://localhost:5173,http://127.0.0.1:5173',
+  });
+
+  const { repositories } = await seedDemoRepositories();
+  const app = createApp({
+    env,
+    checkDb: async () => true,
+    repositories,
+    rateLimits: {
+      register: { maxRequests: 60, windowMs: 60_000 },
+      loginIp: { maxRequests: 60, windowMs: 60_000 },
+      loginEmail: { maxRequests: 60, windowMs: 60_000 },
+      preAuthIp: { maxRequests: 1_000, windowMs: 60_000 },
+      api: { maxRequests: 1_000, windowMs: 60_000 },
+    },
+  });
+
+  const server = app.listen(env.PORT, bindHost, () => {
+    console.log(
+      `[qg-financeiro:demo] local in-memory demo API listening on http://${bindHost}:${env.PORT}`,
+    );
+    console.log(
+      `[qg-financeiro:demo] seeded demo login -> email: ${DEMO_USER_EMAIL} | password: ${DEMO_USER_PASSWORD}`,
+    );
+  });
+
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 30_000;
+
+  const shutdown = (signal: string): void => {
+    console.log(`[qg-financeiro:demo] received ${signal}, shutting down...`);
+    server.close(() => process.exit(0));
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+if (require.main === module) {
+  startDemoServer().catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : 'Failed to start demo server';
+    console.error(message);
+    process.exit(1);
+  });
+}

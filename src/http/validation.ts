@@ -3,8 +3,17 @@ import { fromZodError } from './errors';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const YEAR_MONTH_REGEX = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export const uuidSchema = z.string().regex(UUID_REGEX, 'Expected a valid UUID');
+
+export const boundedYearMonthSchema = z
+  .string()
+  .regex(YEAR_MONTH_REGEX, 'Expected a valid YYYY-MM calendar month')
+  .refine((value) => {
+    const year = Number(value.slice(0, 4));
+    return year >= 1970 && year <= 2100;
+  }, 'Month must be between 1970-01 and 2100-12');
 
 function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;

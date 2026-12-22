@@ -1,0 +1,443 @@
+export type WorkspaceType = 'PERSONAL' | 'FAMILY';
+export type WorkspaceRole = 'OWNER' | 'PARTNER' | 'VIEWER';
+export type Visibility = 'PRIVATE' | 'SHARED';
+
+export type AccountType = 'ASSET' | 'LIABILITY' | 'INCOME' | 'EXPENSE' | 'EQUITY';
+export type AccountSubtype =
+  | 'CHECKING'
+  | 'SAVINGS'
+  | 'CASH'
+  | 'INVESTMENT'
+  | 'CREDIT_CARD'
+  | 'LOAN'
+  | 'SALARY'
+  | 'OPERATING_EXPENSE'
+  | 'OPENING_BALANCE'
+  | 'OTHER';
+
+export type RemainderStrategy = 'FIRST' | 'LAST';
+export type StatementStatus = 'OPEN' | 'CLOSED' | 'PARTIAL' | 'PAID' | 'OVERDUE';
+export type InstallmentPlanStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type InstallmentItemStatus = 'SCHEDULED' | 'BILLED' | 'PAID' | 'CANCELLED';
+export type RecurringDirection = 'INCOME' | 'EXPENSE';
+
+export interface ApiErrorDetail {
+  path?: string;
+  message: string;
+}
+
+export interface ApiErrorEnvelope {
+  error: string;
+  message: string;
+  details?: ApiErrorDetail[];
+}
+
+export interface HealthResponse {
+  status: string;
+  service: string;
+  timestamp: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  display_name: string;
+  created_at?: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  type: WorkspaceType;
+  default_currency: string;
+  role: WorkspaceRole;
+  joined_at?: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  display_name: string;
+}
+
+export interface RegisterResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  user: AuthUser;
+  default_workspace: Workspace;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  user: AuthUser;
+}
+
+export interface WorkspacesMeResponse {
+  default_workspace_id: string;
+  workspaces: Workspace[];
+}
+
+export interface Account {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  name: string;
+  type: AccountType;
+  subtype: AccountSubtype;
+  currency: string;
+  visibility: Visibility;
+  is_archived: boolean;
+  created_at: string;
+}
+
+export interface ListAccountsResponse {
+  workspace_id: string;
+  accounts: Account[];
+  count: number;
+}
+
+export interface CreateAccountRequest {
+  workspace_id: string;
+  name: string;
+  type: AccountType;
+  subtype: AccountSubtype;
+  currency: string;
+  visibility: Visibility;
+}
+
+export interface AccountBalanceResponse {
+  account_id: string;
+  workspace_id: string;
+  name: string;
+  type: AccountType;
+  currency: string;
+  normal_side: 'DEBIT' | 'CREDIT';
+  balance_cents: number;
+  signed_balance_cents: number;
+  entry_count: number;
+  as_of: string | null;
+  computed_at: string;
+}
+
+export interface LedgerEntry {
+  id: string;
+  account_id: string;
+  amount_cents: number;
+  memo: string | null;
+}
+
+export interface LedgerTransaction {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  idempotency_key: string;
+  currency: string;
+  effective_date: string;
+  description: string;
+  visibility: Visibility;
+  reversal_of_transaction_id: string | null;
+  created_at: string;
+  entries: LedgerEntry[];
+}
+
+export interface ListTransactionsResponse {
+  workspace_id: string;
+  transactions: LedgerTransaction[];
+  pagination: {
+    limit: number;
+    offset: number;
+    total: number;
+    has_more: boolean;
+  };
+}
+
+export interface CreateTransactionEntryInput {
+  account_id: string;
+  amount_cents: number;
+  memo?: string | null;
+}
+
+export interface CreateTransactionRequest {
+  workspace_id: string;
+  effective_date: string;
+  description: string;
+  visibility: Visibility;
+  reversal_of_transaction_id: string | null;
+  entries: CreateTransactionEntryInput[];
+}
+
+export interface CreditCardSummary {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  liability_account_id: string;
+  name: string;
+  last_four: string | null;
+  currency: string;
+  credit_limit_cents: number;
+  closing_day: number;
+  due_day: number;
+  visibility: Visibility;
+  is_archived: boolean;
+  used_limit_cents: number;
+  available_limit_cents: number;
+  next_statement_month: string | null;
+  next_statement_due_date: string | null;
+  next_statement_total_cents: number;
+  next_statement_remaining_cents: number;
+  active_installment_plans_count: number;
+  created_at: string;
+}
+
+export interface ListCardsResponse {
+  workspace_id: string;
+  cards: CreditCardSummary[];
+  count: number;
+}
+
+export interface CreateCardAutoAccountRequest {
+  workspace_id: string;
+  name: string;
+  last_four?: string;
+  currency: string;
+  credit_limit_cents: number;
+  closing_day: number;
+  due_day: number;
+  visibility: Visibility;
+  auto_create_account: true;
+}
+
+export interface CreateCardLinkedAccountRequest {
+  workspace_id: string;
+  name: string;
+  last_four?: string;
+  currency: string;
+  credit_limit_cents: number;
+  closing_day: number;
+  due_day: number;
+  visibility: Visibility;
+  liability_account_id: string;
+}
+
+export type CreateCardRequest =
+  | CreateCardAutoAccountRequest
+  | CreateCardLinkedAccountRequest;
+
+export interface CreateCardResponse {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  liability_account_id: string;
+  name: string;
+  last_four: string | null;
+  currency: string;
+  credit_limit_cents: number;
+  closing_day: number;
+  due_day: number;
+  visibility: Visibility;
+  is_archived: boolean;
+  used_limit_cents: number;
+  available_limit_cents: number;
+  created_at: string;
+}
+
+export interface CreateCardPurchaseRequest {
+  description: string;
+  purchase_date: string;
+  total_cents: number;
+  installment_count: number;
+  expense_account_id: string;
+  remainder_strategy: RemainderStrategy;
+  allow_over_limit: boolean;
+}
+
+export interface ScheduledInstallmentResponseItem {
+  id: string;
+  card_statement_id?: string;
+  installment_number: number;
+  total_installments: number;
+  amount_cents: number;
+  statement_month: string;
+  closing_date?: string;
+  due_date: string;
+  status: InstallmentItemStatus;
+}
+
+export interface CardPurchaseResponse {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  credit_card_id: string;
+  expense_account_id: string;
+  ledger_transaction_id: string;
+  idempotency_key: string;
+  description: string;
+  purchase_date: string;
+  total_cents: number;
+  installment_count: number;
+  remainder_strategy: RemainderStrategy;
+  visibility: Visibility;
+  status: InstallmentPlanStatus;
+  created_at: string;
+  items: ScheduledInstallmentResponseItem[];
+}
+
+export interface CardStatement {
+  id: string;
+  statement_month: string;
+  period_start_date: string;
+  closing_date: string;
+  due_date: string;
+  status: StatementStatus;
+  total_cents: number;
+  paid_cents: number;
+  remaining_cents: number;
+  installment_count: number;
+}
+
+export interface ListCardStatementsResponse {
+  credit_card_id: string;
+  workspace_id: string;
+  currency: string;
+  statements: CardStatement[];
+  count: number;
+}
+
+export interface PayStatementRequest {
+  source_account_id: string;
+  amount_cents?: number;
+  effective_date?: string;
+  memo?: string;
+}
+
+export interface PayStatementResponse {
+  payment_id: string;
+  workspace_id: string;
+  credit_card_id: string;
+  card_statement_id: string;
+  source_account_id: string;
+  ledger_transaction_id: string;
+  idempotency_key: string;
+  amount_cents: number;
+  effective_date: string;
+  statement: {
+    id: string;
+    statement_month: string;
+    status: StatementStatus;
+    total_cents: number;
+    paid_cents: number;
+    remaining_cents: number;
+  };
+  created_at: string;
+}
+
+export interface InstallmentPlanDetail {
+  id: string;
+  description: string;
+  purchase_date: string;
+  total_cents: number;
+  installment_count: number;
+  remainder_strategy: RemainderStrategy;
+  expense_account_id: string | null;
+  ledger_transaction_id: string | null;
+  status: InstallmentPlanStatus;
+  paid_installments_count: number;
+  remaining_cents: number;
+  items: ScheduledInstallmentResponseItem[];
+}
+
+export interface ListCardInstallmentsResponse {
+  credit_card_id: string;
+  workspace_id: string;
+  currency: string;
+  installment_plans: InstallmentPlanDetail[];
+  count: number;
+}
+
+export interface ForecastCardBreakdown {
+  card_id: string;
+  card_name: string;
+  statement_id: string;
+  due_date: string;
+  amount_cents: number;
+  installment_count: number;
+}
+
+export interface ForecastMonth {
+  month: string;
+  expected_income_cents: number;
+  fixed_expenses_cents: number;
+  card_statements_due_cents: number;
+  net_cashflow_cents: number;
+  projected_ending_balance_cents: number;
+  is_deficit: boolean;
+  card_breakdown: ForecastCardBreakdown[];
+}
+
+export interface CashflowForecastResponse {
+  workspace_id: string;
+  currency: string;
+  from_month: string;
+  months_count: number;
+  starting_liquid_balance_cents: number;
+  baseline_source: {
+    income_override_applied: boolean;
+    fixed_expenses_override_applied: boolean;
+    expected_monthly_income_cents: number;
+    expected_monthly_fixed_expenses_cents: number;
+  };
+  months: ForecastMonth[];
+  summary: {
+    total_committed_card_cents: number;
+    min_projected_balance_cents: number;
+    deficit_months_count: number;
+    first_deficit_month: string | null;
+  };
+}
+
+export interface RecurringCashflowItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  visibility: Visibility;
+  name: string;
+  direction: RecurringDirection;
+  amount_cents: number;
+  currency: string;
+  day_of_month: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ListRecurringCashflowsResponse {
+  workspace_id: string;
+  items: RecurringCashflowItem[];
+  totals: {
+    monthly_income_cents: number;
+    monthly_fixed_expenses_cents: number;
+  };
+  count: number;
+}
+
+export interface CreateRecurringCashflowRequest {
+  workspace_id: string;
+  name: string;
+  direction: RecurringDirection;
+  amount_cents: number;
+  currency: string;
+  day_of_month: number;
+  visibility: Visibility;
+}
+
+export interface DeleteRecurringCashflowResponse {
+  id: string;
+  is_active: false;
+}

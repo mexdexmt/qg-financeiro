@@ -1,5 +1,8 @@
 export const BASIS_POINTS_TOTAL = 10_000 as const;
 
+/** Maximum installments allowed per credit card plan (matches DB CHECK 1..120; closes QG-SEC-009). */
+export const MAX_INSTALLMENT_COUNT = 120 as const;
+
 /** Signed safe integer representing minor currency units (e.g., 10000 = R$ 100.00). */
 export type Cents = number;
 
@@ -78,10 +81,14 @@ export function splitInstallments(
     );
   }
 
-  if (!Number.isSafeInteger(installmentCount) || installmentCount < 1) {
+  if (
+    !Number.isSafeInteger(installmentCount) ||
+    installmentCount < 1 ||
+    installmentCount > MAX_INSTALLMENT_COUNT
+  ) {
     throw new DomainMathError(
       'INVALID_INSTALLMENT_COUNT',
-      `installmentCount must be a safe integer >= 1 (received ${String(installmentCount)})`,
+      `installmentCount must be a safe integer in [1, ${MAX_INSTALLMENT_COUNT}] (received ${String(installmentCount)})`,
     );
   }
 

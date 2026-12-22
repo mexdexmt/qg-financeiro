@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // ============================================================================
-// Pure Domain Contract Types (mirrors docs/specs/01-foundation-and-ledger-spec.md)
+// Pure Domain Contract Types (mirrors docs/specs/01 & 02)
 // ============================================================================
 
 export type Cents = number;
@@ -50,6 +50,7 @@ export interface DomainMathErrorConstructor {
 
 export interface MoneyModule {
   readonly BASIS_POINTS_TOTAL: 10_000;
+  readonly MAX_INSTALLMENT_COUNT: 120;
   readonly DomainMathError: DomainMathErrorConstructor;
   splitInstallments(
     totalCents: Cents,
@@ -121,14 +122,95 @@ export interface BillingCycleModule {
   ): ScheduledInstallmentItem[];
 }
 
+export interface ForecastCardCommitmentInput {
+  cardId: string;
+  cardName: string;
+  statementId: string;
+  statementMonth: BillingYearMonth;
+  dueDate: IsoDateString;
+  remainingDueCents: Cents;
+  installmentCount: number;
+}
+
+export interface CashflowForecastInput {
+  fromMonth: BillingYearMonth;
+  months: number;
+  startingLiquidBalanceCents: Cents;
+  expectedMonthlyIncomeCents: Cents;
+  expectedMonthlyFixedExpensesCents: Cents;
+  cardCommitments: readonly ForecastCardCommitmentInput[];
+}
+
+export interface ForecastCardBreakdownItem {
+  cardId: string;
+  cardName: string;
+  statementId: string;
+  dueDate: IsoDateString;
+  amountCents: Cents;
+  installmentCount: number;
+}
+
+export interface ForecastMonthProjection {
+  month: BillingYearMonth;
+  expectedIncomeCents: Cents;
+  fixedExpensesCents: Cents;
+  cardStatementsDueCents: Cents;
+  netCashflowCents: Cents;
+  projectedEndingBalanceCents: Cents;
+  isDeficit: boolean;
+  cardBreakdown: ForecastCardBreakdownItem[];
+}
+
+export interface CashflowForecastSummary {
+  totalCommittedCardCents: Cents;
+  minProjectedBalanceCents: Cents;
+  deficitMonthsCount: number;
+  firstDeficitMonth: BillingYearMonth | null;
+}
+
+export interface CashflowForecastResult {
+  fromMonth: BillingYearMonth;
+  monthsCount: number;
+  startingLiquidBalanceCents: Cents;
+  months: ForecastMonthProjection[];
+  summary: CashflowForecastSummary;
+}
+
+export type ForecastErrorCode =
+  | 'INVALID_YEAR_MONTH'
+  | 'INVALID_FORECAST_MONTHS'
+  | 'INVALID_INTEGER_CENTS'
+  | 'NEGATIVE_RECURRING_AMOUNT'
+  | 'INVALID_COMMITMENT_AMOUNT';
+
+export interface ForecastErrorInstance extends Error {
+  readonly code: ForecastErrorCode;
+}
+
+export interface ForecastErrorConstructor {
+  new (code: ForecastErrorCode, message: string): ForecastErrorInstance;
+  readonly prototype: ForecastErrorInstance;
+}
+
+export interface ForecastModule {
+  readonly MIN_FORECAST_MONTHS: 1;
+  readonly MAX_FORECAST_MONTHS: 12;
+  readonly ForecastError: ForecastErrorConstructor;
+  computeCashflowForecast(input: CashflowForecastInput): CashflowForecastResult;
+}
+
 // ============================================================================
 // Typed Runtime Domain Loader (TDD Red-Phase safe for `tsc --noEmit`)
 // ============================================================================
 
-const SPEC_REFERENCE = 'docs/specs/01-foundation-and-ledger-spec.md';
+const SPEC_01_REFERENCE = 'docs/specs/01-foundation-and-ledger-spec.md';
+const SPEC_02_REFERENCE = 'docs/specs/02-cards-installments-and-forecast-spec.md';
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-function loadDomainExports(moduleBaseName: string): {
+function loadDomainExports(
+  moduleBaseName: string,
+  specReference = SPEC_01_REFERENCE,
+): {
   readonly relativePath: string;
   readonly exportsRecord: Record<string, unknown>;
 } {
@@ -137,7 +219,7 @@ function loadDomainExports(moduleBaseName: string): {
   const jsPath = path.join(REPO_ROOT, 'src', 'domain', `${moduleBaseName}.js`);
 
   if (!fs.existsSync(tsPath) && !fs.existsSync(jsPath)) {
-    throw new Error(`TDD RED: Implement ${relativePath} according to ${SPEC_REFERENCE}`);
+    throw new Error(`TDD RED: Implement ${relativePath} according to ${specReference}`);
   }
 
   // Dynamic non-literal path prevents TypeScript from failing compilation before the module exists.
@@ -146,7 +228,7 @@ function loadDomainExports(moduleBaseName: string): {
 
   if (typeof loaded !== 'object' || loaded === null) {
     throw new Error(
-      `TDD RED: ${relativePath} must export the contract symbols defined in ${SPEC_REFERENCE}`,
+      `TDD RED: ${relativePath} must export the contract symbols defined in ${specReference}`,
     );
   }
 
@@ -160,11 +242,12 @@ function requireFunctionExport<T extends (...args: never[]) => unknown>(
   exportsRecord: Record<string, unknown>,
   exportName: string,
   relativePath: string,
+  specReference = SPEC_01_REFERENCE,
 ): T {
   const value = exportsRecord[exportName];
   if (typeof value !== 'function') {
     throw new Error(
-      `TDD RED: Export '${exportName}' from ${relativePath} according to ${SPEC_REFERENCE}`,
+      `TDD RED: Export '${exportName}' from ${relativePath} according to ${specReference}`,
     );
   }
   return value as T;
@@ -174,33 +257,43 @@ function requireConstructorExport<T>(
   exportsRecord: Record<string, unknown>,
   exportName: string,
   relativePath: string,
+  specReference = SPEC_01_REFERENCE,
 ): T {
   const value = exportsRecord[exportName];
   if (typeof value !== 'function') {
     throw new Error(
-      `TDD RED: Export class '${exportName}' from ${relativePath} according to ${SPEC_REFERENCE}`,
+      `TDD RED: Export class '${exportName}' from ${relativePath} according to ${specReference}`,
     );
   }
   return value as T;
 }
 
 export function loadMoneyModule(): MoneyModule {
-  const { relativePath, exportsRecord } = loadDomainExports('money');
+  const { relativePath, exportsRecord } = loadDomainExports('money', SPEC_01_REFERENCE);
 
   return {
     get BASIS_POINTS_TOTAL(): 10_000 {
       if (!('BASIS_POINTS_TOTAL' in exportsRecord)) {
         throw new Error(
-          `TDD RED: Export constant 'BASIS_POINTS_TOTAL' from ${relativePath} according to ${SPEC_REFERENCE}`,
+          `TDD RED: Export constant 'BASIS_POINTS_TOTAL' from ${relativePath} according to ${SPEC_01_REFERENCE}`,
         );
       }
       return exportsRecord['BASIS_POINTS_TOTAL'] as 10_000;
+    },
+    get MAX_INSTALLMENT_COUNT(): 120 {
+      if (!('MAX_INSTALLMENT_COUNT' in exportsRecord)) {
+        throw new Error(
+          `TDD RED: Export constant 'MAX_INSTALLMENT_COUNT' from ${relativePath} according to ${SPEC_02_REFERENCE}`,
+        );
+      }
+      return exportsRecord['MAX_INSTALLMENT_COUNT'] as 120;
     },
     get DomainMathError(): DomainMathErrorConstructor {
       return requireConstructorExport<DomainMathErrorConstructor>(
         exportsRecord,
         'DomainMathError',
         relativePath,
+        SPEC_01_REFERENCE,
       );
     },
     splitInstallments(
@@ -212,6 +305,7 @@ export function loadMoneyModule(): MoneyModule {
         exportsRecord,
         'splitInstallments',
         relativePath,
+        SPEC_01_REFERENCE,
       );
       return strategy === undefined
         ? fn(totalCents, installmentCount)
@@ -225,6 +319,7 @@ export function loadMoneyModule(): MoneyModule {
         exportsRecord,
         'allocateByBasisPoints',
         relativePath,
+        SPEC_01_REFERENCE,
       );
       return fn(totalCents, buckets);
     },
@@ -233,6 +328,7 @@ export function loadMoneyModule(): MoneyModule {
         exportsRecord,
         'assertBalancedEntries',
         relativePath,
+        SPEC_01_REFERENCE,
       );
       fn(entries);
     },
@@ -240,7 +336,7 @@ export function loadMoneyModule(): MoneyModule {
 }
 
 export function loadBillingCycleModule(): BillingCycleModule {
-  const { relativePath, exportsRecord } = loadDomainExports('billing-cycle');
+  const { relativePath, exportsRecord } = loadDomainExports('billing-cycle', SPEC_01_REFERENCE);
 
   return {
     get BillingCycleError(): BillingCycleErrorConstructor {
@@ -248,6 +344,7 @@ export function loadBillingCycleModule(): BillingCycleModule {
         exportsRecord,
         'BillingCycleError',
         relativePath,
+        SPEC_01_REFERENCE,
       );
     },
     resolveBillingCycle(
@@ -258,6 +355,7 @@ export function loadBillingCycleModule(): BillingCycleModule {
         exportsRecord,
         'resolveBillingCycle',
         relativePath,
+        SPEC_01_REFERENCE,
       );
       return fn(purchaseDate, config);
     },
@@ -268,6 +366,47 @@ export function loadBillingCycleModule(): BillingCycleModule {
         exportsRecord,
         'generateInstallmentSchedule',
         relativePath,
+        SPEC_01_REFERENCE,
+      );
+      return fn(input);
+    },
+  };
+}
+
+export function loadForecastModule(): ForecastModule {
+  const { relativePath, exportsRecord } = loadDomainExports('forecast', SPEC_02_REFERENCE);
+
+  return {
+    get MIN_FORECAST_MONTHS(): 1 {
+      if (!('MIN_FORECAST_MONTHS' in exportsRecord)) {
+        throw new Error(
+          `TDD RED: Export constant 'MIN_FORECAST_MONTHS' from ${relativePath} according to ${SPEC_02_REFERENCE}`,
+        );
+      }
+      return exportsRecord['MIN_FORECAST_MONTHS'] as 1;
+    },
+    get MAX_FORECAST_MONTHS(): 12 {
+      if (!('MAX_FORECAST_MONTHS' in exportsRecord)) {
+        throw new Error(
+          `TDD RED: Export constant 'MAX_FORECAST_MONTHS' from ${relativePath} according to ${SPEC_02_REFERENCE}`,
+        );
+      }
+      return exportsRecord['MAX_FORECAST_MONTHS'] as 12;
+    },
+    get ForecastError(): ForecastErrorConstructor {
+      return requireConstructorExport<ForecastErrorConstructor>(
+        exportsRecord,
+        'ForecastError',
+        relativePath,
+        SPEC_02_REFERENCE,
+      );
+    },
+    computeCashflowForecast(input: CashflowForecastInput): CashflowForecastResult {
+      const fn = requireFunctionExport<ForecastModule['computeCashflowForecast']>(
+        exportsRecord,
+        'computeCashflowForecast',
+        relativePath,
+        SPEC_02_REFERENCE,
       );
       return fn(input);
     },
@@ -332,4 +471,32 @@ export function expectBillingCycleError(
   expect(cycleError.message.trim().length).toBeGreaterThan(0);
 
   return cycleError;
+}
+
+export function expectForecastError(
+  fn: () => unknown,
+  expectedCode: ForecastErrorCode,
+  ForecastErrorCtor: ForecastErrorConstructor,
+): ForecastErrorInstance {
+  let didThrow = false;
+  let caught: unknown;
+
+  try {
+    fn();
+  } catch (err: unknown) {
+    didThrow = true;
+    caught = err;
+  }
+
+  expect(didThrow).toBe(true);
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught).toBeInstanceOf(ForecastErrorCtor);
+
+  const forecastError = caught as ForecastErrorInstance;
+  expect(forecastError.name).toBe('ForecastError');
+  expect(forecastError.code).toBe(expectedCode);
+  expect(typeof forecastError.message).toBe('string');
+  expect(forecastError.message.trim().length).toBeGreaterThan(0);
+
+  return forecastError;
 }

@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
 import { HttpError } from '../http/errors';
+import type { CardRepository, ForecastRepository } from './m2-types';
+
+export * from './m2-types';
 
 export type WorkspaceType = 'PERSONAL' | 'FAMILY';
 export type WorkspaceRole = 'OWNER' | 'PARTNER' | 'VIEWER';
@@ -219,6 +222,8 @@ export interface M1Repositories {
   readonly workspaces: WorkspaceRepository;
   readonly accounts: AccountRepository;
   readonly ledger: LedgerRepository;
+  readonly cards: CardRepository;
+  readonly forecast: ForecastRepository;
 }
 
 // ============================================================================

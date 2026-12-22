@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
 import { HttpError } from '../http/errors';
+import { createInMemoryM2Repositories } from './in-memory-m2-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -76,6 +77,8 @@ export interface InMemoryM1Repositories extends M1Repositories {
   incrementUserTokenVersion(userId: string): number;
   /** Test helper: archives or unarchives an account. */
   setAccountArchived(accountId: string, isArchived: boolean): void;
+  /** Test helper: archives or unarchives a credit card. */
+  setCardArchived(cardId: string, isArchived: boolean): void;
 }
 
 /**
@@ -117,7 +120,18 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     };
   }
 
+  const m2 = createInMemoryM2Repositories({
+    workspacesById,
+    accountsById,
+    transactionsById,
+    transactionIdByIdempotency,
+    getActiveMembershipSync,
+  });
+
   return {
+    cards: m2.cards,
+    forecast: m2.forecast,
+    setCardArchived: m2.setCardArchived,
     createWorkspace(input) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
