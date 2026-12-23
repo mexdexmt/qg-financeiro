@@ -1,9 +1,9 @@
-import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { TabNav, type AppTab } from './components/TabNav';
 import { TopBar } from './components/TopBar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PrivacyProvider } from './context/PrivacyContext';
+import { I18nProvider, useI18n } from './i18n/I18nContext';
 import { AccountsLedgerView } from './views/AccountsLedgerView';
 import { AuthView } from './views/AuthView';
 import { BucketsGoalsView } from './views/BucketsGoalsView';
@@ -13,16 +13,20 @@ import { OverviewView } from './views/OverviewView';
 
 function AppShell() {
   const { isAuthenticated, isRestoring, activeWorkspace } = useAuth();
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<AppTab>('overview');
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   if (isRestoring) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-4 text-slate-300">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-400">
-          <ShieldCheck className="h-5 w-5 animate-pulse" />
-        </div>
-        <p className="text-xs font-medium tracking-wide text-slate-400">
-          Verifying banking session...
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F9FAFC] px-4 text-[#475569]">
+        <img
+          src="/qg-logo.png"
+          alt={t.brand.name}
+          className="h-12 w-auto animate-pulse select-none object-contain"
+        />
+        <p className="text-xs font-medium tracking-wide text-[#64748B]">
+          {t.common.verifyingSession}
         </p>
       </div>
     );
@@ -35,17 +39,27 @@ function AppShell() {
   const workspaceKey = activeWorkspace?.id ?? 'none';
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopBar />
+    <div className="flex min-h-screen flex-col bg-[#F9FAFC] text-[#111317]">
+      <TopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        isProfileOpen={isProfileOpen}
+        onOpenProfile={() => setIsProfileOpen(true)}
+        onCloseProfile={() => setIsProfileOpen(false)}
+      />
       <TabNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
         {!activeWorkspace ? (
-          <div className="bank-surface rounded-2xl p-8 text-center text-sm text-slate-400">
-            No active workspace available for this account.
+          <div className="qg-card rounded-2xl p-8 text-center text-sm text-[#64748B]">
+            {t.common.noWorkspace}
           </div>
         ) : activeTab === 'overview' ? (
-          <OverviewView key={`overview-${workspaceKey}`} onNavigate={setActiveTab} />
+          <OverviewView
+            key={`overview-${workspaceKey}`}
+            onNavigate={setActiveTab}
+            onOpenProfile={() => setIsProfileOpen(true)}
+          />
         ) : activeTab === 'cards' ? (
           <CardsView key={`cards-${workspaceKey}`} />
         ) : activeTab === 'forecast' ? (
@@ -57,10 +71,10 @@ function AppShell() {
         )}
       </main>
 
-      <footer className="border-t border-slate-800/70 bg-[#0a0f1d]/80 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-[11px] text-slate-500 sm:px-6">
-          <span>QG Financeiro · Double-Entry Personal &amp; Family Financial HQ</span>
-          <span className="font-num">Integer-Cent Ledger · Zero Client Balance Mutation</span>
+      <footer className="border-t border-[#E2E8F0] bg-white py-3.5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-[11px] text-[#64748B] sm:px-6">
+          <span>{t.brand.footerLeft}</span>
+          <span className="font-num">{t.brand.footerRight}</span>
         </div>
       </footer>
     </div>
@@ -69,11 +83,13 @@ function AppShell() {
 
 export function App() {
   return (
-    <PrivacyProvider>
-      <AuthProvider>
-        <AppShell />
-      </AuthProvider>
-    </PrivacyProvider>
+    <I18nProvider>
+      <PrivacyProvider>
+        <AuthProvider>
+          <AppShell />
+        </AuthProvider>
+      </PrivacyProvider>
+    </I18nProvider>
   );
 }
 

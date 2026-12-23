@@ -11,9 +11,8 @@ import { Modal } from '../../components/Modal';
 import { MoneyAmount } from '../../components/MoneyAmount';
 import { MoneyInput } from '../../components/MoneyInput';
 import { usePrivacy } from '../../context/PrivacyContext';
-import { formatYearMonthLabel, getTodayIsoDate } from '../../lib/dates';
-import { formatApiError } from '../../lib/errors';
-import { formatCents } from '../../lib/money';
+import { useI18n } from '../../i18n/I18nContext';
+import { getTodayIsoDate } from '../../lib/dates';
 
 interface PayStatementModalProps {
   isOpen: boolean;
@@ -35,6 +34,8 @@ export function PayStatementModal({
   onPaid,
 }: PayStatementModalProps) {
   const { isPrivacyMasked } = usePrivacy();
+  const { t, formatCurrency, formatMonthLabel, formatApiError } = useI18n();
+
   const [sourceAccountId, setSourceAccountId] = useState('');
   const [payFull, setPayFull] = useState(true);
   const [amountCents, setAmountCents] = useState(0);
@@ -76,17 +77,17 @@ export function PayStatementModal({
     setErrorMsg(null);
 
     if (!sourceAccountId) {
-      setErrorMsg(`Select a ${card.currency} ASSET account to pay from.`);
+      setErrorMsg(t.cards.errSelectSourceAsset(card.currency));
       return;
     }
 
     if (!payFull) {
       if (amountCents <= 0) {
-        setErrorMsg('Partial payment amount must be greater than zero.');
+        setErrorMsg(t.cards.errPartialPositive);
         return;
       }
       if (amountCents > statement.remaining_cents) {
-        setErrorMsg('Payment amount cannot exceed remaining unpaid statement balance.');
+        setErrorMsg(t.cards.errPartialExceeds);
         return;
       }
     }
@@ -117,69 +118,71 @@ export function PayStatementModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Pay Statement · ${formatYearMonthLabel(statement.statement_month)}`}
-      subtitle={`${card.name} · Atomic double-entry settlement from checking/savings`}
+      title={t.cards.payModalTitle(formatMonthLabel(statement.statement_month))}
+      subtitle={t.cards.payModalSubtitle(card.name)}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {errorMsg ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#DC2626]"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         ) : null}
 
         {/* Statement Summary Strip */}
-        <div className="bank-well grid grid-cols-3 gap-3 rounded-xl p-3.5 text-xs">
+        <div className="qg-well grid grid-cols-3 gap-3 rounded-xl p-3.5 text-xs">
           <div>
-            <span className="text-[11px] text-slate-400">Statement Total</span>
-            <div className="mt-0.5 font-semibold text-slate-100">
+            <span className="text-[11px] text-[#64748B]">{t.cards.statementTotalLabel}</span>
+            <div className="mt-0.5 font-semibold text-[#111317]">
               <MoneyAmount cents={statement.total_cents} currency={card.currency} />
             </div>
           </div>
           <div>
-            <span className="text-[11px] text-slate-400">Already Paid</span>
-            <div className="mt-0.5 font-semibold text-emerald-300">
+            <span className="text-[11px] text-[#64748B]">{t.cards.alreadyPaidLabel}</span>
+            <div className="mt-0.5 font-semibold text-[#475569]">
               <MoneyAmount cents={statement.paid_cents} currency={card.currency} />
             </div>
           </div>
           <div>
-            <span className="text-[11px] text-slate-400">Remaining Due</span>
-            <div className="mt-0.5 font-semibold text-amber-300">
+            <span className="text-[11px] text-[#64748B]">{t.cards.remainingDueLabel}</span>
+            <div className="mt-0.5 font-semibold text-[#D9480F]">
               <MoneyAmount cents={statement.remaining_cents} currency={card.currency} />
             </div>
           </div>
         </div>
 
-        {/* Source ASSET Account */}
+        {/* Source Account */}
         <div>
           <label
             htmlFor="pay-source-account"
-            className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+            className="mb-1.5 block text-xs font-medium text-[#475569]"
           >
-            Pay From (ASSET Account) <span className="text-rose-400">*</span>
+            {t.cards.payFromLabel} <span className="text-[#DC2626]">*</span>
           </label>
           {compatibleAssets.length === 0 ? (
-            <p className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-              No active {card.currency} ASSET accounts available. Create a checking account first.
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {t.cards.noAssetForPayment(card.currency)}
             </p>
           ) : (
             <select
               id="pay-source-account"
               value={sourceAccountId}
               onChange={(e) => setSourceAccountId(e.target.value)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
             >
               {compatibleAssets.map((acct) => {
                 const bal = balancesByAccountId[acct.id];
                 const balText = bal
-                  ? formatCents(bal.balance_cents, acct.currency, { masked: isPrivacyMasked })
+                  ? formatCurrency(bal.balance_cents, acct.currency, {
+                      masked: isPrivacyMasked,
+                    })
                   : '';
                 return (
                   <option key={acct.id} value={acct.id}>
-                    {acct.name} ({acct.subtype} · {acct.visibility})
+                    {acct.name} ({t.enums.accountSubtype[acct.subtype]})
                     {balText ? ` — ${balText}` : ''}
                   </option>
                 );
@@ -197,13 +200,13 @@ export function PayStatementModal({
                 setPayFull(true);
                 setAmountCents(0);
               }}
-              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                 payFull
-                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-200'
-                  : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                  ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                  : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              Pay Full Remaining
+              {t.cards.payFullCta}
             </button>
             <button
               type="button"
@@ -215,25 +218,29 @@ export function PayStatementModal({
                 }
                 setPayFull(false);
               }}
-              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                 !payFull
-                  ? 'border-amber-500/50 bg-amber-500/10 text-amber-200'
-                  : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                  ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                  : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              Partial Payment
+              {t.cards.payPartialCta}
             </button>
           </div>
 
           {!payFull ? (
             <MoneyInput
               id="pay-partial-amount"
-              label="Partial Payment Amount"
+              label={t.cards.partialAmountLabel}
               valueCents={amountCents}
               onChangeCents={setAmountCents}
               currency={card.currency}
               required
-              helperText={`Maximum remaining due: ${formatCents(statement.remaining_cents, card.currency, { masked: isPrivacyMasked })}`}
+              helperText={t.cards.maxRemainingHelper(
+                formatCurrency(statement.remaining_cents, card.currency, {
+                  masked: isPrivacyMasked,
+                }),
+              )}
             />
           ) : null}
         </div>
@@ -242,25 +249,25 @@ export function PayStatementModal({
           <div>
             <label
               htmlFor="pay-effective-date"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Effective Date
+              {t.cards.effectiveDateLabel}
             </label>
             <input
               id="pay-effective-date"
               type="date"
               value={effectiveDate}
               onChange={(e) => setEffectiveDate(e.target.value)}
-              className="font-num w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input font-num w-full rounded-xl px-3 py-2.5 text-sm"
             />
           </div>
 
           <div>
             <label
               htmlFor="pay-memo"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Memo (Optional)
+              {t.cards.memoLabel}
             </label>
             <input
               id="pay-memo"
@@ -268,52 +275,52 @@ export function PayStatementModal({
               maxLength={255}
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
-              placeholder={`Payment ${statement.statement_month}`}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-500/70"
+              placeholder={t.cards.memoPlaceholder(formatMonthLabel(statement.statement_month))}
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm placeholder:text-[#94A3B8]"
             />
           </div>
         </div>
 
-        {/* Double-Entry Settlement Preview */}
-        <div className="rounded-xl border border-slate-800 bg-[#0c1322] px-3.5 py-2.5 text-[11px] text-slate-400">
-          <p className="font-medium text-slate-300">Double-Entry Ledger Posting:</p>
+        {/* Settlement Preview */}
+        <div className="qg-well rounded-xl px-3.5 py-2.5 text-[11px] text-[#64748B]">
+          <p className="font-medium text-[#111317]">{t.cards.settlementSummaryLabel}</p>
           <p className="font-num mt-1">
-            DR {card.name} (LIABILITY){' '}
+            {card.name}{' '}
             <MoneyAmount
               cents={resolvedPayCents}
               currency={card.currency}
               showSign
-              className="text-emerald-400"
+              className="font-semibold text-[#D9480F]"
             />{' '}
-            · CR Source ASSET{' '}
+            · {t.cards.payFromLabel}{' '}
             <MoneyAmount
               cents={-resolvedPayCents}
               currency={card.currency}
               showSign
-              className="text-rose-400"
+              className="font-semibold text-[#475569]"
             />
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-4">
-          <span className="font-num truncate text-[10px] text-slate-500">
-            Idempotency-Key: {idempotencyKey.slice(0, 8)}...
+        <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+          <span className="font-num truncate text-[10px] text-[#94A3B8]">
+            {t.common.idempotencyRef}: {idempotencyKey.slice(0, 8)}...
           </span>
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC]"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={submitting || compatibleAssets.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-4 py-2 text-xs font-semibold text-white hover:bg-[#E64D00] disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>{submitting ? 'Settling...' : 'Confirm Payment'}</span>
+              <span>{submitting ? t.cards.settlingPaymentCta : t.cards.confirmPaymentCta}</span>
             </button>
           </div>
         </div>

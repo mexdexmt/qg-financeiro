@@ -13,9 +13,39 @@ import {
   setApiAccessToken,
   setUnauthorizedHandler,
 } from '../api/client';
-import type { AuthUser, LoginRequest, RegisterRequest, Workspace } from '../api/types';
+import type {
+  AuthUser,
+  HomeModuleConfig,
+  LoginRequest,
+  RegisterRequest,
+  UpdatePreferencesRequest,
+  UserPreferences,
+  Workspace,
+} from '../api/types';
+import { useI18n } from '../i18n/I18nContext';
+import { usePrivacy } from './PrivacyContext';
 
-const SESSION_STORAGE_KEY = 'qg_financeiro_session_v1';
+const SESSION_STORAGE_KEY = 'qg_bank_session_v1';
+
+export const DEFAULT_HOME_MODULES: readonly HomeModuleConfig[] = [
+  { module_id: 'wealth_hero', visible: true, order: 0 },
+  { module_id: 'accounts_assets', visible: true, order: 1 },
+  { module_id: 'cards_summary', visible: true, order: 2 },
+  { module_id: 'long_term_planning', visible: true, order: 3 },
+  { module_id: 'yield_simulator', visible: true, order: 4 },
+  { module_id: 'recent_activity', visible: true, order: 5 },
+];
+
+function cloneDefaultHomeModules(): HomeModuleConfig[] {
+  return DEFAULT_HOME_MODULES.map((m) => ({ ...m }));
+}
+
+function normalizeHomeModules(modules: HomeModuleConfig[] | undefined): HomeModuleConfig[] {
+  if (!Array.isArray(modules) || modules.length !== DEFAULT_HOME_MODULES.length) {
+    return cloneDefaultHomeModules();
+  }
+  return [...modules].sort((a, b) => a.order - b.order);
+}
 
 interface StoredSession {
   access_token: string;
@@ -70,43 +100,118 @@ interface AuthContextValue {
   workspaces: Workspace[];
   activeWorkspace: Workspace | null;
   canWrite: boolean;
-  sessionNotice: string | null;
+  homeModules: HomeModuleConfig[];
+  sessionExpired: boolean;
   clearSessionNotice: () => void;
   login: (payload: LoginRequest) => Promise<void>;
   register: (payload: RegisterRequest) => Promise<void>;
-  logout: (notice?: string) => void;
+  logout: (expired?: boolean) => Promise<void>;
   selectWorkspace: (workspaceId: string) => void;
-  refreshWorkspaces: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  updateDisplayName: (displayName: string) => Promise<void>;
+  updatePreferences: (patch: UpdatePreferencesRequest) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { locale, setLocale } = useI18n();
+  const { isPrivacyMasked, setPrivacyMasked } = usePrivacy();
+
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [homeModules, setHomeModules] = useState<HomeModuleConfig[]>(cloneDefaultHomeModules);
   const [isRestoring, setIsRestoring] = useState(true);
-  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
-  const clearSessionState = useCallback((notice?: string) => {
-    setApiAccessToken(null);
-    writeStoredSession(null);
-    setToken(null);
-    setUser(null);
-    setWorkspaces([]);
-    setActiveWorkspaceId(null);
-    setSessionNotice(notice ?? null);
-  }, []);
+  const applyPreferences = useCallback(
+    (prefs: UserPreferences) => {
+      if (prefs.locale === 'pt-BR' || prefs.locale === 'en-US') {
+        setLocale(prefs.locale);
+      }
+      setPrivacyMasked(Boolean(prefs.hide_values));
+      setHomeModules(normalizeHomeModules(prefs.home_modules));
+    },
+    [setLocale, setPrivacyMasked],
+  );
+
+  const clearSessionState = useCallback(
+    (expired = false) => {
+      setApiAccessToken(null);
+      writeStoredSession(null);
+      setToken(null);
+      setUser(null);
+      setWorkspaces([]);
+      setActiveWorkspaceId(null);
+      setHomeModules(cloneDefaultHomeModules());
+      setPrivacyMasked(false);
+      setSessionExpired(expired);
+    },
+    [setPrivacyMasked],
+  );
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      clearSessionState('Your banking session expired or was revoked. Please sign in again.');
+      clearSessionState(true);
     });
     return () => {
       setUnauthorizedHandler(null);
     };
   }, [clearSessionState]);
+
+  const hydrateFromMe = useCallback(
+    async (
+      accessToken: string,
+      fallbackUser: AuthUser,
+      preferredWorkspaceId?: string,
+    ): Promise<{ user: AuthUser; workspaces: Workspace[]; workspaceId: string | null }> => {
+      try {
+        const meResp = await api.getMe();
+        applyPreferences(meResp.preferences);
+        const chosenId =
+          preferredWorkspaceId && meResp.workspaces.some((w) => w.id === preferredWorkspaceId)
+            ? preferredWorkspaceId
+            : meResp.workspaces[0]?.id ?? null;
+
+        setToken(accessToken);
+        setUser(meResp.user);
+        setWorkspaces(meResp.workspaces);
+        setActiveWorkspaceId(chosenId);
+        writeStoredSession({
+          access_token: accessToken,
+          user: meResp.user,
+          active_workspace_id: chosenId ?? undefined,
+        });
+        return { user: meResp.user, workspaces: meResp.workspaces, workspaceId: chosenId };
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 401) {
+          throw err;
+        }
+        // Graceful fallback to M1 /workspaces/me if /me is unavailable on an older backend
+        const wsResp = await api.getWorkspacesMe();
+        const chosenId =
+          preferredWorkspaceId && wsResp.workspaces.some((w) => w.id === preferredWorkspaceId)
+            ? preferredWorkspaceId
+            : wsResp.default_workspace_id || wsResp.workspaces[0]?.id || null;
+
+        setToken(accessToken);
+        setUser(fallbackUser);
+        setWorkspaces(wsResp.workspaces);
+        setActiveWorkspaceId(chosenId);
+        setHomeModules(cloneDefaultHomeModules());
+        writeStoredSession({
+          access_token: accessToken,
+          user: fallbackUser,
+          active_workspace_id: chosenId ?? undefined,
+        });
+        return { user: fallbackUser, workspaces: wsResp.workspaces, workspaceId: chosenId };
+      }
+    },
+    [applyPreferences],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -122,25 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setApiAccessToken(saved.access_token);
       try {
-        const wsResp = await api.getWorkspacesMe();
-        if (cancelled) {
-          return;
-        }
-        const preferred =
-          saved.active_workspace_id &&
-          wsResp.workspaces.some((w) => w.id === saved.active_workspace_id)
-            ? saved.active_workspace_id
-            : wsResp.default_workspace_id || wsResp.workspaces[0]?.id || null;
-
-        setToken(saved.access_token);
-        setUser(saved.user);
-        setWorkspaces(wsResp.workspaces);
-        setActiveWorkspaceId(preferred);
-        writeStoredSession({
-          access_token: saved.access_token,
-          user: saved.user,
-          active_workspace_id: preferred ?? undefined,
-        });
+        await hydrateFromMe(saved.access_token, saved.user, saved.active_workspace_id);
       } catch {
         if (!cancelled) {
           clearSessionState();
@@ -156,76 +243,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [clearSessionState]);
+  }, [clearSessionState, hydrateFromMe]);
 
-  const login = useCallback(async (payload: LoginRequest) => {
-    setSessionNotice(null);
-    const loginResp = await api.login(payload);
-    setApiAccessToken(loginResp.access_token);
-    try {
-      const wsResp = await api.getWorkspacesMe();
-      const chosenId = wsResp.default_workspace_id || wsResp.workspaces[0]?.id || null;
-      setToken(loginResp.access_token);
-      setUser(loginResp.user);
-      setWorkspaces(wsResp.workspaces);
-      setActiveWorkspaceId(chosenId);
-      writeStoredSession({
-        access_token: loginResp.access_token,
-        user: loginResp.user,
-        active_workspace_id: chosenId ?? undefined,
-      });
-    } catch (err) {
-      setApiAccessToken(null);
-      writeStoredSession(null);
-      throw err;
-    }
-  }, []);
-
-  const register = useCallback(async (payload: RegisterRequest) => {
-    setSessionNotice(null);
-    const regResp = await api.register(payload);
-    setApiAccessToken(regResp.access_token);
-    try {
-      const wsResp = await api.getWorkspacesMe();
-      const wsList =
-        wsResp.workspaces.length > 0 ? wsResp.workspaces : [regResp.default_workspace];
-      const chosenId =
-        wsResp.default_workspace_id || regResp.default_workspace.id || wsList[0]?.id || null;
-
-      setToken(regResp.access_token);
-      setUser(regResp.user);
-      setWorkspaces(wsList);
-      setActiveWorkspaceId(chosenId);
-      writeStoredSession({
-        access_token: regResp.access_token,
-        user: regResp.user,
-        active_workspace_id: chosenId ?? undefined,
-      });
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        clearSessionState(
-          'Your banking session expired or was revoked. Please sign in again.',
-        );
+  const login = useCallback(
+    async (payload: LoginRequest) => {
+      setSessionExpired(false);
+      const loginResp = await api.login(payload);
+      setApiAccessToken(loginResp.access_token);
+      try {
+        await hydrateFromMe(loginResp.access_token, loginResp.user);
+      } catch (err) {
+        setApiAccessToken(null);
+        writeStoredSession(null);
         throw err;
       }
-      const fallbackList = [regResp.default_workspace];
-      setToken(regResp.access_token);
-      setUser(regResp.user);
-      setWorkspaces(fallbackList);
-      setActiveWorkspaceId(regResp.default_workspace.id);
-      writeStoredSession({
-        access_token: regResp.access_token,
-        user: regResp.user,
-        active_workspace_id: regResp.default_workspace.id,
-      });
-    }
-  }, [clearSessionState]);
+    },
+    [hydrateFromMe],
+  );
+
+  const register = useCallback(
+    async (payload: RegisterRequest) => {
+      setSessionExpired(false);
+      const regResp = await api.register(payload);
+      setApiAccessToken(regResp.access_token);
+      try {
+        await hydrateFromMe(regResp.access_token, regResp.user, regResp.default_workspace.id);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 401) {
+          clearSessionState(true);
+          throw err;
+        }
+        const fallbackList = [regResp.default_workspace];
+        setToken(regResp.access_token);
+        setUser(regResp.user);
+        setWorkspaces(fallbackList);
+        setActiveWorkspaceId(regResp.default_workspace.id);
+        setHomeModules(cloneDefaultHomeModules());
+        writeStoredSession({
+          access_token: regResp.access_token,
+          user: regResp.user,
+          active_workspace_id: regResp.default_workspace.id,
+        });
+      }
+    },
+    [clearSessionState, hydrateFromMe],
+  );
 
   const logout = useCallback(
-    (notice?: string) => {
-      clearSessionState(notice);
+    async (expired = false) => {
+      if (token && !expired) {
+        try {
+          await api.logoutServer();
+        } catch {
+          // Always clear local session even if network or token revocation fails
+        }
+      }
+      clearSessionState(expired);
     },
-    [clearSessionState],
+    [token, clearSessionState],
   );
 
   const selectWorkspace = useCallback(
@@ -245,17 +320,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [token, user, workspaces],
   );
 
-  const refreshWorkspaces = useCallback(async () => {
-    if (!token) {
+  const refreshProfile = useCallback(async () => {
+    if (!token || !user) {
       return;
     }
-    const wsResp = await api.getWorkspacesMe();
-    setWorkspaces(wsResp.workspaces);
-    if (!activeWorkspaceId || !wsResp.workspaces.some((w) => w.id === activeWorkspaceId)) {
-      const nextId = wsResp.default_workspace_id || wsResp.workspaces[0]?.id || null;
-      setActiveWorkspaceId(nextId);
-    }
-  }, [activeWorkspaceId, token]);
+    await hydrateFromMe(token, user, activeWorkspaceId ?? undefined);
+  }, [token, user, activeWorkspaceId, hydrateFromMe]);
+
+  const updateDisplayName = useCallback(
+    async (displayName: string) => {
+      const res = await api.updateMe({ display_name: displayName.trim() });
+      setUser(res.user);
+      if (token) {
+        writeStoredSession({
+          access_token: token,
+          user: res.user,
+          active_workspace_id: activeWorkspaceId ?? undefined,
+        });
+      }
+    },
+    [token, activeWorkspaceId],
+  );
+
+  const updatePreferences = useCallback(
+    async (patch: UpdatePreferencesRequest) => {
+      const prevLocale = locale;
+      const prevHide = isPrivacyMasked;
+      const prevModules = homeModules;
+
+      // Optimistic UI update
+      if (patch.locale !== undefined) {
+        setLocale(patch.locale);
+      }
+      if (patch.hide_values !== undefined) {
+        setPrivacyMasked(patch.hide_values);
+      }
+      if (patch.home_modules !== undefined) {
+        setHomeModules(normalizeHomeModules(patch.home_modules));
+      }
+
+      try {
+        const saved = await api.updatePreferences(patch);
+        applyPreferences(saved);
+      } catch (err) {
+        // Roll back to previous snapshot on failure
+        setLocale(prevLocale);
+        setPrivacyMasked(prevHide);
+        setHomeModules(prevModules);
+        throw err;
+      }
+    },
+    [locale, isPrivacyMasked, homeModules, setLocale, setPrivacyMasked, applyPreferences],
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const res = await api.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setApiAccessToken(res.access_token);
+      setToken(res.access_token);
+      if (user) {
+        writeStoredSession({
+          access_token: res.access_token,
+          user,
+          active_workspace_id: activeWorkspaceId ?? undefined,
+        });
+      }
+    },
+    [user, activeWorkspaceId],
+  );
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0] ?? null,
@@ -268,7 +403,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const clearSessionNotice = useCallback(() => {
-    setSessionNotice(null);
+    setSessionExpired(false);
   }, []);
 
   return (
@@ -280,13 +415,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         workspaces,
         activeWorkspace,
         canWrite,
-        sessionNotice,
+        homeModules,
+        sessionExpired,
         clearSessionNotice,
         login,
         register,
         logout,
         selectWorkspace,
-        refreshWorkspaces,
+        refreshProfile,
+        updateDisplayName,
+        updatePreferences,
+        changePassword,
       }}
     >
       {children}

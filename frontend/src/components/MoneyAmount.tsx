@@ -1,5 +1,5 @@
 import { usePrivacy } from '../context/PrivacyContext';
-import { formatCents } from '../lib/money';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface MoneyAmountProps {
   cents: number;
@@ -19,8 +19,9 @@ export function MoneyAmount({
   className = '',
 }: MoneyAmountProps) {
   const { isPrivacyMasked } = usePrivacy();
+  const { formatCurrency, t } = useI18n();
 
-  const formatted = formatCents(cents, currency, {
+  const formatted = formatCurrency(cents, currency, {
     masked: isPrivacyMasked,
     showSign,
     compact,
@@ -30,17 +31,17 @@ export function MoneyAmount({
     !colorize || isPrivacyMasked
       ? ''
       : cents > 0
-        ? 'text-emerald-400'
+        ? 'text-[#D9480F]'
         : cents < 0
-          ? 'text-rose-400'
-          : 'text-slate-300';
+          ? 'text-[#DC2626]'
+          : 'text-[#64748B]';
 
   return (
     <span
       className={`font-num inline-block whitespace-nowrap ${
-        isPrivacyMasked ? 'select-none tracking-wider text-slate-400' : colorClass
+        isPrivacyMasked ? 'select-none tracking-wider text-[#64748B]' : colorClass
       } ${className}`}
-      aria-label={isPrivacyMasked ? 'Masked currency amount' : undefined}
+      aria-label={isPrivacyMasked ? t.common.maskedAmountAria : undefined}
     >
       {formatted}
     </span>

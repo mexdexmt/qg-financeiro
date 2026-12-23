@@ -10,22 +10,22 @@ import type {
   WorkspaceRole,
   WorkspaceType,
 } from '../api/types';
+import { useI18n } from '../i18n/I18nContext';
 
-type BadgeTone = 'slate' | 'emerald' | 'teal' | 'amber' | 'rose' | 'indigo' | 'sky';
+export type BadgeTone = 'neutral' | 'orange' | 'warm' | 'graphite' | 'amber' | 'danger';
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  slate: 'border-slate-700/80 bg-slate-800/70 text-slate-300',
-  emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-  teal: 'border-teal-500/30 bg-teal-500/10 text-teal-300',
-  amber: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
-  rose: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
-  indigo: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-300',
-  sky: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
+  neutral: 'border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]',
+  orange: 'border-[#FFD8BF] bg-[#FFF0E6] text-[#D9480F]',
+  warm: 'border-orange-200 bg-orange-50 text-[#C2410C]',
+  graphite: 'border-[#111317] bg-[#111317] text-white',
+  amber: 'border-amber-200 bg-amber-50 text-amber-800',
+  danger: 'border-red-200 bg-[#FEF2F2] text-[#DC2626]',
 };
 
 export function Badge({
   children,
-  tone = 'slate',
+  tone = 'neutral',
   className = '',
 }: {
   children: ReactNode;
@@ -34,7 +34,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tracking-wide ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
     >
       {children}
     </span>
@@ -42,36 +42,40 @@ export function Badge({
 }
 
 export function VisibilityBadge({ visibility }: { visibility: Visibility }) {
+  const { t } = useI18n();
   return (
-    <Badge tone={visibility === 'SHARED' ? 'sky' : 'slate'}>
-      {visibility}
+    <Badge tone={visibility === 'SHARED' ? 'orange' : 'neutral'}>
+      {t.enums.visibility[visibility]}
     </Badge>
   );
 }
 
 export function WorkspaceTypeBadge({ type }: { type: WorkspaceType }) {
+  const { t } = useI18n();
   return (
-    <Badge tone={type === 'FAMILY' ? 'teal' : 'indigo'}>
-      {type}
+    <Badge tone={type === 'FAMILY' ? 'orange' : 'neutral'}>
+      {t.enums.workspaceType[type]}
     </Badge>
   );
 }
 
 export function RoleBadge({ role }: { role: WorkspaceRole }) {
+  const { t } = useI18n();
   const tone: BadgeTone =
-    role === 'OWNER' ? 'emerald' : role === 'PARTNER' ? 'sky' : 'amber';
-  return <Badge tone={tone}>{role}</Badge>;
+    role === 'OWNER' ? 'neutral' : role === 'PARTNER' ? 'warm' : 'amber';
+  return <Badge tone={tone}>{t.enums.role[role]}</Badge>;
 }
 
 export function StatementStatusBadge({ status }: { status: StatementStatus }) {
+  const { t } = useI18n();
   const toneMap: Record<StatementStatus, BadgeTone> = {
-    OPEN: 'sky',
-    CLOSED: 'indigo',
+    OPEN: 'orange',
+    CLOSED: 'neutral',
     PARTIAL: 'amber',
-    PAID: 'emerald',
-    OVERDUE: 'rose',
+    PAID: 'neutral',
+    OVERDUE: 'danger',
   };
-  return <Badge tone={toneMap[status]}>{status}</Badge>;
+  return <Badge tone={toneMap[status]}>{t.enums.statementStatus[status]}</Badge>;
 }
 
 export function InstallmentStatusBadge({
@@ -79,60 +83,50 @@ export function InstallmentStatusBadge({
 }: {
   status: InstallmentPlanStatus | InstallmentItemStatus;
 }) {
+  const { t } = useI18n();
   const toneMap: Record<InstallmentPlanStatus | InstallmentItemStatus, BadgeTone> = {
-    ACTIVE: 'sky',
-    SCHEDULED: 'slate',
+    ACTIVE: 'orange',
+    SCHEDULED: 'neutral',
     BILLED: 'amber',
-    PAID: 'emerald',
-    COMPLETED: 'emerald',
-    CANCELLED: 'rose',
+    PAID: 'neutral',
+    COMPLETED: 'orange',
+    CANCELLED: 'danger',
   };
-  return <Badge tone={toneMap[status]}>{status}</Badge>;
+  return <Badge tone={toneMap[status]}>{t.enums.installmentStatus[status]}</Badge>;
 }
 
 export function AccountTypeBadge({ type }: { type: AccountType }) {
+  const { t } = useI18n();
   const toneMap: Record<AccountType, BadgeTone> = {
-    ASSET: 'emerald',
-    LIABILITY: 'rose',
-    INCOME: 'teal',
-    EXPENSE: 'amber',
-    EQUITY: 'indigo',
+    ASSET: 'orange',
+    LIABILITY: 'amber',
+    INCOME: 'warm',
+    EXPENSE: 'neutral',
+    EQUITY: 'neutral',
   };
-  return <Badge tone={toneMap[type]}>{type}</Badge>;
+  return <Badge tone={toneMap[type]}>{t.enums.accountType[type]}</Badge>;
 }
 
 export function BucketCategoryBadge({ category }: { category: BucketCategory }) {
-  const labelMap: Record<BucketCategory, string> = {
-    EMERGENCY_RESERVE: 'Emergency Reserve',
-    FIXED_INCOME: 'Fixed Income',
-    VARIABLE_INCOME: 'Variable Income',
-    ESSENTIALS: 'Essentials',
-    GOALS: 'Goals',
-    CUSTOM: 'Custom',
-  };
+  const { t } = useI18n();
   const toneMap: Record<BucketCategory, BadgeTone> = {
-    EMERGENCY_RESERVE: 'emerald',
-    FIXED_INCOME: 'sky',
-    VARIABLE_INCOME: 'indigo',
-    ESSENTIALS: 'amber',
-    GOALS: 'teal',
-    CUSTOM: 'slate',
+    EMERGENCY_RESERVE: 'orange',
+    FIXED_INCOME: 'warm',
+    VARIABLE_INCOME: 'neutral',
+    ESSENTIALS: 'neutral',
+    GOALS: 'orange',
+    CUSTOM: 'neutral',
   };
-  return <Badge tone={toneMap[category]}>{labelMap[category]}</Badge>;
+  return <Badge tone={toneMap[category]}>{t.enums.bucketCategory[category]}</Badge>;
 }
 
 export function GoalProjectionBadge({ status }: { status: GoalProjectionStatus }) {
-  const labelMap: Record<GoalProjectionStatus, string> = {
-    COMPLETED: 'COMPLETED',
-    ON_TRACK: 'ON TRACK',
-    BEHIND: 'BEHIND',
-    NO_CONTRIBUTION: 'NO CONTRIBUTION',
-  };
+  const { t } = useI18n();
   const toneMap: Record<GoalProjectionStatus, BadgeTone> = {
-    COMPLETED: 'emerald',
-    ON_TRACK: 'sky',
+    COMPLETED: 'orange',
+    ON_TRACK: 'warm',
     BEHIND: 'amber',
-    NO_CONTRIBUTION: 'slate',
+    NO_CONTRIBUTION: 'neutral',
   };
-  return <Badge tone={toneMap[status]}>{labelMap[status]}</Badge>;
+  return <Badge tone={toneMap[status]}>{t.enums.goalProjection[status]}</Badge>;
 }

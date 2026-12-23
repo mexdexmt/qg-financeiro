@@ -1,11 +1,28 @@
-import { Building2, Eye, EyeOff, LogOut, ShieldCheck } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
+import { useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
-import { RoleBadge, WorkspaceTypeBadge } from './Badge';
+import { useI18n } from '../i18n/I18nContext';
+import { ProfileDrawer } from './ProfileDrawer';
+import { NAV_TABS, type AppTab } from './TabNav';
 
-export function TopBar() {
-  const { user, workspaces, activeWorkspace, selectWorkspace, logout } = useAuth();
-  const { isPrivacyMasked, togglePrivacyMask } = usePrivacy();
+export function TopBar({
+  activeTab,
+  onSelectTab,
+  isProfileOpen,
+  onOpenProfile,
+  onCloseProfile,
+}: {
+  activeTab: AppTab;
+  onSelectTab: (tab: AppTab) => void;
+  isProfileOpen: boolean;
+  onOpenProfile: () => void;
+  onCloseProfile: () => void;
+}) {
+  const { user } = useAuth();
+  const { isPrivacyMasked } = usePrivacy();
+  const { t } = useI18n();
+  const avatarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const initials = (user?.display_name ?? 'QG')
     .split(/\s+/)
@@ -14,103 +31,109 @@ export function TopBar() {
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 
+  const fullTabLabel = (id: AppTab): string => {
+    switch (id) {
+      case 'overview':
+        return t.navigation.overview;
+      case 'cards':
+        return t.navigation.cards;
+      case 'forecast':
+        return t.navigation.forecast;
+      case 'ledger':
+        return t.navigation.ledger;
+      case 'buckets':
+        return t.navigation.buckets;
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0b1120]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        {/* Brand & Workspace Switcher */}
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 shadow-inner shadow-emerald-500/10">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-semibold tracking-tight text-slate-100">
-                  QG Financeiro
-                </span>
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                  HQ
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">Double-Entry Banking Command</p>
-            </div>
-          </div>
+    <>
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Left: QG Bank Brand Mark */}
+          <button
+            type="button"
+            onClick={() => onSelectTab('overview')}
+            className="flex shrink-0 items-center gap-2.5 text-left transition-opacity hover:opacity-90"
+          >
+            <img
+              src="/qg-logo.png"
+              alt={t.brand.name}
+              className="h-8 w-auto select-none object-contain"
+            />
+            <span className="font-display text-base font-bold tracking-tight text-[#111317]">
+              {t.brand.name}
+            </span>
+          </button>
 
-          <div className="hidden h-6 w-px bg-slate-800 sm:block" />
-
-          {activeWorkspace ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex items-center">
-                <Building2 className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
-                <label htmlFor="workspace-switcher" className="sr-only">
-                  Select workspace
-                </label>
-                <select
-                  id="workspace-switcher"
-                  value={activeWorkspace.id}
-                  onChange={(e) => selectWorkspace(e.target.value)}
-                  className="rounded-lg border border-slate-700/80 bg-[#111827] py-1.5 pr-8 pl-8 text-xs font-medium text-slate-100 transition-colors hover:border-slate-600 focus:border-emerald-500/70 focus:outline-none"
+          {/* Center: Clean Minimalist Underlined Tabs (Desktop) */}
+          <nav
+            aria-label={t.navigation.ariaLabel}
+            className="hidden h-full items-center gap-1 lg:flex"
+          >
+            {NAV_TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onSelectTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex h-full items-center px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? 'font-semibold text-[#111317]'
+                      : 'text-[#64748B] hover:text-[#111317]'
+                  }`}
                 >
-                  {workspaces.map((ws) => (
-                    <option key={ws.id} value={ws.id} className="bg-[#111827] text-slate-100">
-                      {ws.name} ({ws.type} · {ws.default_currency})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <WorkspaceTypeBadge type={activeWorkspace.type} />
-              <RoleBadge role={activeWorkspace.role} />
-            </div>
-          ) : null}
+                  <span>{fullTabLabel(tab.id)}</span>
+                  {active ? (
+                    <span className="absolute right-2.5 bottom-0 left-2.5 h-[2.5px] rounded-full bg-[#FF5500]" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right: Single Accessible User Avatar Trigger Button */}
+          <div className="flex shrink-0 items-center">
+            <button
+              ref={avatarBtnRef}
+              type="button"
+              onClick={onOpenProfile}
+              aria-haspopup="dialog"
+              aria-expanded={isProfileOpen}
+              aria-controls="profile-overlay-drawer"
+              aria-label={t.profile.openDrawerAria}
+              title={
+                isPrivacyMasked
+                  ? `${user?.display_name ?? t.brand.name} · ${t.profile.privacyActiveTooltip}`
+                  : user?.display_name ?? t.profile.openDrawerAria
+              }
+              className={`relative flex h-10 w-10 items-center justify-center rounded-full border-2 font-display text-xs font-bold transition-all focus:outline-none focus:ring-3 focus:ring-[#FF5500]/25 ${
+                isProfileOpen
+                  ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F] shadow-xs'
+                  : 'border-[#FFD8BF] bg-[#FFF0E6] text-[#D9480F] hover:border-[#FF5500]'
+              }`}
+            >
+              <span>{initials || 'QG'}</span>
+              {isPrivacyMasked ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-[#FF5500] text-white"
+                >
+                  <EyeOff className="h-2.5 w-2.5" />
+                </span>
+              ) : null}
+            </button>
+          </div>
         </div>
+      </header>
 
-        {/* Privacy Mask, User, Logout */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={togglePrivacyMask}
-            aria-pressed={isPrivacyMasked}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${
-              isPrivacyMasked
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/20'
-                : 'border-slate-700/80 bg-[#111827] text-slate-200 hover:border-slate-600 hover:bg-slate-800/80'
-            }`}
-            title="Mask or reveal all monetary figures on screen"
-          >
-            {isPrivacyMasked ? (
-              <>
-                <Eye className="h-3.5 w-3.5" />
-                <span>Show Values</span>
-              </>
-            ) : (
-              <>
-                <EyeOff className="h-3.5 w-3.5" />
-                <span>Hide Values</span>
-              </>
-            )}
-          </button>
-
-          {user ? (
-            <div className="hidden items-center gap-2 rounded-lg border border-slate-800/90 bg-[#111827] px-2.5 py-1 md:flex">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/15 text-[11px] font-semibold text-emerald-300">
-                {initials || 'QG'}
-              </div>
-              <span className="max-w-[140px] truncate text-xs font-medium text-slate-200">
-                {user.display_name}
-              </span>
-            </div>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-200"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Logout</span>
-          </button>
-        </div>
-      </div>
-    </header>
+      <ProfileDrawer
+        isOpen={isProfileOpen}
+        onClose={onCloseProfile}
+        triggerRef={avatarBtnRef}
+      />
+    </>
   );
 }

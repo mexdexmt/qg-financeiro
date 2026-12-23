@@ -6,27 +6,48 @@ import {
   EyeOff,
   Lock,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { formatApiError } from '../lib/errors';
+import { useI18n } from '../i18n/I18nContext';
 
 type AuthMode = 'login' | 'register';
 type ApiHealthState = 'checking' | 'connected' | 'offline';
 
 const IS_DEV = import.meta.env.DEV;
-const LOCAL_DEMO_CREDENTIALS = IS_DEV
+const LOCAL_DEMO_CONFIG = IS_DEV
   ? {
       email: 'demo@qgfinanceiro.local',
       password: 'DemoBanking!2026',
+      copy: {
+        'pt-BR': {
+          offlineTitle: 'Servidor local indisponível',
+          offlinePrefix: 'Inicie o backend com',
+          offlineOr: 'ou',
+          offlineSuffix: 'na porta 3000.',
+          demoButton: 'Usar credenciais locais de demonstração',
+          demoFilledNotice:
+            'Credenciais de demonstração preenchidas. Revise e clique em "Entrar" para acessar.',
+        },
+        'en-US': {
+          offlineTitle: 'Local server is not reachable',
+          offlinePrefix: 'Start the backend with',
+          offlineOr: 'or',
+          offlineSuffix: 'on port 3000.',
+          demoButton: 'Use Local Demo Credentials',
+          demoFilledNotice:
+            'Demo credentials filled in. Review and click "Sign In" to continue.',
+        },
+      },
     }
   : null;
 
 export function AuthView() {
-  const { login, register, sessionNotice, clearSessionNotice } = useAuth();
+  const { login, register, sessionExpired, clearSessionNotice } = useAuth();
+  const { locale, setLocale, t, formatApiError } = useI18n();
+
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,12 +80,12 @@ export function AuthView() {
   };
 
   const handleFillDemoCredentials = () => {
-    if (!LOCAL_DEMO_CREDENTIALS) {
+    if (!LOCAL_DEMO_CONFIG) {
       return;
     }
     setMode('login');
-    setEmail(LOCAL_DEMO_CREDENTIALS.email);
-    setPassword(LOCAL_DEMO_CREDENTIALS.password);
+    setEmail(LOCAL_DEMO_CONFIG.email);
+    setPassword(LOCAL_DEMO_CONFIG.password);
     setErrorMsg(null);
     clearSessionNotice();
     setDemoFilledNotice(true);
@@ -77,21 +98,21 @@ export function AuthView() {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setErrorMsg('Please enter your email address.');
+      setErrorMsg(t.auth.validationEmailRequired);
       return;
     }
 
     if (mode === 'register') {
       if (displayName.trim().length === 0) {
-        setErrorMsg('Please enter a display name for your workspace profile.');
+        setErrorMsg(t.auth.validationNameRequired);
         return;
       }
       if (password.length < 12 || password.length > 128) {
-        setErrorMsg('Password must be between 12 and 128 characters.');
+        setErrorMsg(t.auth.validationPasswordLength);
         return;
       }
     } else if (password.length === 0) {
-      setErrorMsg('Please enter your password.');
+      setErrorMsg(t.auth.validationPasswordRequired);
       return;
     }
 
@@ -114,54 +135,92 @@ export function AuthView() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F9FAFC] px-4 py-12">
+      {/* Top-right PT | EN Language Switcher */}
+      <div className="absolute top-5 right-5">
+        <div
+          role="group"
+          aria-label={t.common.switchLanguageAria}
+          className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-0.5 text-xs font-semibold"
+        >
+          <button
+            type="button"
+            onClick={() => setLocale('pt-BR')}
+            aria-pressed={locale === 'pt-BR'}
+            className={`rounded-md px-2.5 py-1 transition-all ${
+              locale === 'pt-BR'
+                ? 'bg-white text-[#FF5500] shadow-xs'
+                : 'text-[#64748B] hover:text-[#111317]'
+            }`}
+          >
+            PT
+          </button>
+          <button
+            type="button"
+            onClick={() => setLocale('en-US')}
+            aria-pressed={locale === 'en-US'}
+            className={`rounded-md px-2.5 py-1 transition-all ${
+              locale === 'en-US'
+                ? 'bg-white text-[#FF5500] shadow-xs'
+                : 'text-[#64748B] hover:text-[#111317]'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+      </div>
+
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-400 shadow-lg shadow-emerald-950/40">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-100">
-            QG Financeiro
+          <img
+            src="/qg-logo.png"
+            alt={t.brand.name}
+            className="mb-3 h-14 w-auto select-none object-contain"
+          />
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#111317]">
+            {t.brand.name}
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Personal &amp; Family Double-Entry Financial Headquarters
-          </p>
+          <p className="mt-1 text-sm text-[#64748B]">{t.auth.subtitle}</p>
         </div>
 
-        {/* API Connectivity Banner */}
+        {/* API Connectivity Banner (Zero Green!) */}
         {apiHealth === 'connected' ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6]/75 px-3.5 py-2.5 text-xs text-[#9A3412]">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span>Connected to local QG Financeiro API</span>
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#D9480F]" />
+              <span className="font-medium">{t.auth.apiConnected}</span>
             </div>
-            <span className="font-num text-[11px] text-emerald-300/80">/health OK</span>
+            <span className="font-num rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#D9480F]">
+              {t.auth.apiStatusOk}
+            </span>
           </div>
         ) : apiHealth === 'offline' ? (
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-200">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <div>
-                  <p className="font-semibold text-amber-100">
-                    {IS_DEV ? 'Local API is not reachable' : 'API service is not reachable'}
+                  <p className="font-semibold">
+                    {IS_DEV && LOCAL_DEMO_CONFIG
+                      ? LOCAL_DEMO_CONFIG.copy[locale].offlineTitle
+                      : t.auth.apiOfflineProdTitle}
                   </p>
-                  <p className="mt-0.5 text-amber-200/85">
-                    {IS_DEV ? (
+                  <p className="mt-0.5 text-amber-800">
+                    {IS_DEV && LOCAL_DEMO_CONFIG ? (
                       <>
-                        Start the backend server with{' '}
-                        <code className="font-num rounded bg-amber-950/60 px-1 py-0.5 text-[11px]">
+                        {LOCAL_DEMO_CONFIG.copy[locale].offlinePrefix}{' '}
+                        <code className="font-num rounded bg-amber-100 px-1 py-0.5 text-[11px] font-semibold">
                           npm run dev
                         </code>{' '}
-                        or{' '}
-                        <code className="font-num rounded bg-amber-950/60 px-1 py-0.5 text-[11px]">
+                        {LOCAL_DEMO_CONFIG.copy[locale].offlineOr}{' '}
+                        <code className="font-num rounded bg-amber-100 px-1 py-0.5 text-[11px] font-semibold">
                           npm run dev:demo
                         </code>{' '}
-                        on port 3000.
+                        {LOCAL_DEMO_CONFIG.copy[locale].offlineSuffix}
                       </>
                     ) : (
-                      'Unable to reach the QG Financeiro API endpoint. Verify that the backend service is running and try again.'
+                      t.auth.apiOfflineProdBody
                     )}
                   </p>
                 </div>
@@ -169,66 +228,66 @@ export function AuthView() {
               <button
                 type="button"
                 onClick={() => void checkHealth()}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-400/30 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-500/25"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
               >
                 <RefreshCw className="h-3 w-3" />
-                Retry
+                {t.common.retry}
               </button>
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#111827] px-3.5 py-2.5 text-xs text-slate-400">
-            <RefreshCw className="h-3.5 w-3.5 animate-spin text-slate-400" />
-            <span>Checking local API connectivity...</span>
+          <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs text-[#64748B]">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#FF5500]" />
+            <span>{t.auth.apiChecking}</span>
           </div>
         )}
 
         {/* Main Card */}
-        <div className="bank-surface rounded-2xl p-6 shadow-2xl shadow-black/50">
+        <div className="qg-card-elevated rounded-2xl p-6">
           {/* Mode Tabs */}
-          <div className="mb-5 grid grid-cols-2 rounded-xl border border-slate-800 bg-[#0b1120] p-1">
+          <div className="mb-5 grid grid-cols-2 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-1">
             <button
               type="button"
               onClick={() => handleModeSwitch('login')}
               className={`rounded-lg py-2 text-xs font-semibold transition-all ${
                 mode === 'login'
-                  ? 'bg-slate-800 text-slate-100 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#111317] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              Sign In
+              {t.auth.signInTab}
             </button>
             <button
               type="button"
               onClick={() => handleModeSwitch('register')}
               className={`rounded-lg py-2 text-xs font-semibold transition-all ${
                 mode === 'register'
-                  ? 'bg-slate-800 text-slate-100 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#111317] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              Register
+              {t.auth.registerTab}
             </button>
           </div>
 
-          {sessionNotice ? (
-            <div className="mb-4 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
-              {sessionNotice}
+          {sessionExpired ? (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+              {t.auth.sessionExpired}
             </div>
           ) : null}
 
           {errorMsg ? (
             <div
               role="alert"
-              className="mb-4 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+              className="mb-4 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#DC2626]"
             >
               {errorMsg}
             </div>
           ) : null}
 
-          {IS_DEV && demoFilledNotice && mode === 'login' ? (
-            <div className="mb-4 rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-200">
-              Demo credentials pre-filled. Review and click <strong>Sign In</strong> to authenticate.
+          {IS_DEV && LOCAL_DEMO_CONFIG && demoFilledNotice && mode === 'login' ? (
+            <div className="mb-4 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6] px-3 py-2 text-xs text-[#9A3412]">
+              {LOCAL_DEMO_CONFIG.copy[locale].demoFilledNotice}
             </div>
           ) : null}
 
@@ -237,9 +296,9 @@ export function AuthView() {
               <div>
                 <label
                   htmlFor="auth-display-name"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                  className="mb-1.5 block text-xs font-medium text-[#475569]"
                 >
-                  Display Name
+                  {t.auth.displayNameLabel}
                 </label>
                 <input
                   id="auth-display-name"
@@ -249,8 +308,8 @@ export function AuthView() {
                   maxLength={100}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Primary Account Holder"
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-500 focus:border-emerald-500/70 focus:ring-2 focus:ring-emerald-500/20"
+                  placeholder={t.auth.displayNamePlaceholder}
+                  className="qg-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[#94A3B8]"
                 />
               </div>
             ) : null}
@@ -258,9 +317,9 @@ export function AuthView() {
             <div>
               <label
                 htmlFor="auth-email"
-                className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                className="mb-1.5 block text-xs font-medium text-[#475569]"
               >
-                Email Address
+                {t.auth.emailLabel}
               </label>
               <input
                 id="auth-email"
@@ -269,17 +328,17 @@ export function AuthView() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@domain.example"
-                className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-500 focus:border-emerald-500/70 focus:ring-2 focus:ring-emerald-500/20"
+                placeholder={t.auth.emailPlaceholder}
+                className="qg-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[#94A3B8]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="auth-password"
-                className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                className="mb-1.5 block text-xs font-medium text-[#475569]"
               >
-                Password
+                {t.auth.passwordLabel}
               </label>
               <div className="relative">
                 <input
@@ -291,61 +350,65 @@ export function AuthView() {
                   maxLength={128}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'register' ? 'Minimum 12 characters' : 'Enter password'}
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] py-2.5 pr-10 pl-3 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-500 focus:border-emerald-500/70 focus:ring-2 focus:ring-emerald-500/20"
+                  placeholder={
+                    mode === 'register'
+                      ? t.auth.passwordPlaceholderRegister
+                      : t.auth.passwordPlaceholderLogin
+                  }
+                  className="qg-input w-full rounded-xl py-2.5 pr-10 pl-3.5 text-sm placeholder:text-[#94A3B8]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-200"
+                  aria-label={
+                    showPassword ? t.auth.hidePasswordAria : t.auth.showPasswordAria
+                  }
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-[#64748B] hover:text-[#111317]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {mode === 'register' ? (
-                <p className="mt-1 text-[11px] text-slate-400">
-                  12–128 characters. Automatically creates your default PERSONAL workspace (BRL).
-                </p>
+                <p className="mt-1.5 text-[11px] text-[#64748B]">{t.auth.passwordHintRegister}</p>
               ) : null}
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 transition-all hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5500] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span>
                 {submitting
                   ? mode === 'login'
-                    ? 'Authenticating...'
-                    : 'Creating Workspace...'
+                    ? t.auth.submitLoginBusy
+                    : t.auth.submitRegisterBusy
                   : mode === 'login'
-                    ? 'Sign In'
-                    : 'Create Account & Workspace'}
+                    ? t.auth.submitLogin
+                    : t.auth.submitRegister}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
-          {IS_DEV && LOCAL_DEMO_CREDENTIALS && mode === 'login' ? (
-            <div className="mt-4 border-t border-slate-800/80 pt-4">
+          {IS_DEV && LOCAL_DEMO_CONFIG && mode === 'login' ? (
+            <div className="mt-4 border-t border-[#E2E8F0] pt-4">
               <button
                 type="button"
                 onClick={handleFillDemoCredentials}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-[#0d1424] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-teal-500/40 hover:bg-teal-500/10 hover:text-teal-200"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6] px-3 py-2 text-xs font-semibold text-[#D9480F] transition-colors hover:bg-[#FFE3D1]"
               >
-                <Sparkles className="h-3.5 w-3.5 text-teal-400" />
-                <span>Use Local Demo Credentials</span>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{LOCAL_DEMO_CONFIG.copy[locale].demoButton}</span>
               </button>
             </div>
           ) : null}
         </div>
 
         {/* Security Footnote */}
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748B]">
           <Lock className="h-3 w-3" />
-          <span>Short-lived session token kept in tab sessionStorage · Integer-cent ledger</span>
+          <span>{t.auth.securityFootnote}</span>
         </div>
       </div>
     </div>

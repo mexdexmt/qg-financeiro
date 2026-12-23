@@ -8,6 +8,8 @@ import type {
   ApplySplitResponse,
   CardPurchaseResponse,
   CashflowForecastResponse,
+  ChangePasswordRequest,
+  ChangePasswordResponse,
   CreateAccountRequest,
   CreateCardPurchaseRequest,
   CreateCardRequest,
@@ -17,6 +19,7 @@ import type {
   CreateTransactionRequest,
   DeleteGoalResponse,
   DeleteRecurringCashflowResponse,
+  GetMeResponse,
   HealthResponse,
   InstallmentPlanStatus,
   LedgerTransaction,
@@ -30,6 +33,7 @@ import type {
   ListTransactionsResponse,
   LoginRequest,
   LoginResponse,
+  LogoutResponse,
   PayStatementRequest,
   PayStatementResponse,
   PreviewSplitRequest,
@@ -39,8 +43,14 @@ import type {
   RegisterResponse,
   ReplaceBucketsRequest,
   SavingsGoalItem,
+  SimulateYieldRequest,
+  SimulateYieldResponse,
   StatementStatus,
   UpdateGoalRequest,
+  UpdateMeRequest,
+  UpdateMeResponse,
+  UpdatePreferencesRequest,
+  UserPreferencesResponse,
   Visibility,
   WorkspacesMeResponse,
 } from './types';
@@ -149,8 +159,7 @@ async function request<T>(options: InternalRequestOptions): Promise<RequestResul
     throw new ApiClientError({
       status: 0,
       code: 'NETWORK_ERROR',
-      message:
-        'Unable to reach the QG Financeiro API. Ensure the backend server is running locally on http://127.0.0.1:3000.',
+      message: 'Unable to reach the QG Bank API server.',
     });
   }
 
@@ -171,21 +180,22 @@ async function request<T>(options: InternalRequestOptions): Promise<RequestResul
   }
 
   if (!response.ok) {
-    if (response.status === 401 && auth && unauthorizedHandler) {
+    const envelope =
+      parsedBody && typeof parsedBody === 'object' ? (parsedBody as Partial<ApiErrorEnvelope>) : {};
+    const code = typeof envelope.error === 'string' ? envelope.error : `HTTP_${response.status}`;
+
+    if (response.status === 401 && auth && unauthorizedHandler && code !== 'INVALID_CREDENTIALS') {
       unauthorizedHandler();
     }
 
-    const envelope =
-      parsedBody && typeof parsedBody === 'object' ? (parsedBody as Partial<ApiErrorEnvelope>) : {};
-
     throw new ApiClientError({
       status: response.status,
-      code: typeof envelope.error === 'string' ? envelope.error : `HTTP_${response.status}`,
+      code,
       message:
         typeof envelope.message === 'string'
           ? envelope.message
           : response.status === 502 || response.status === 503 || response.status === 504
-            ? 'QG Financeiro API service is currently unavailable.'
+            ? 'QG Bank API service is currently unavailable.'
             : `Request failed with status ${response.status}.`,
       details: Array.isArray(envelope.details) ? envelope.details : undefined,
       retryAfterSeconds,
@@ -550,6 +560,70 @@ export const api = {
     const res = await request<DeleteGoalResponse>({
       method: 'DELETE',
       path: `/api/v1/goals/${encodeURIComponent(goalId)}`,
+    });
+    return res.data;
+  },
+
+  // Wave 2: Profile, Preferences, Password Rotation, Server-Side Logout & Yield Simulator
+  getMe: async (): Promise<GetMeResponse> => {
+    const res = await request<GetMeResponse>({
+      method: 'GET',
+      path: '/api/v1/me',
+    });
+    return res.data;
+  },
+
+  updateMe: async (payload: UpdateMeRequest): Promise<UpdateMeResponse> => {
+    const res = await request<UpdateMeResponse>({
+      method: 'PATCH',
+      path: '/api/v1/me',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  getPreferences: async (): Promise<UserPreferencesResponse> => {
+    const res = await request<UserPreferencesResponse>({
+      method: 'GET',
+      path: '/api/v1/me/preferences',
+    });
+    return res.data;
+  },
+
+  updatePreferences: async (
+    payload: UpdatePreferencesRequest,
+  ): Promise<UserPreferencesResponse> => {
+    const res = await request<UserPreferencesResponse>({
+      method: 'PATCH',
+      path: '/api/v1/me/preferences',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  changePassword: async (payload: ChangePasswordRequest): Promise<ChangePasswordResponse> => {
+    const res = await request<ChangePasswordResponse>({
+      method: 'PATCH',
+      path: '/api/v1/auth/password',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  logoutServer: async (): Promise<LogoutResponse> => {
+    const res = await request<LogoutResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/logout',
+      body: {},
+    });
+    return res.data;
+  },
+
+  simulateYield: async (payload: SimulateYieldRequest): Promise<SimulateYieldResponse> => {
+    const res = await request<SimulateYieldResponse>({
+      method: 'POST',
+      path: '/api/v1/control/simulator',
+      body: payload,
     });
     return res.data;
   },

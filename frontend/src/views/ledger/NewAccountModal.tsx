@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
 import type { AccountSubtype, AccountType, Visibility } from '../../api/types';
 import { Modal } from '../../components/Modal';
-import { formatApiError } from '../../lib/errors';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface NewAccountModalProps {
   isOpen: boolean;
@@ -21,6 +21,14 @@ const SUBTYPES_BY_TYPE: Record<AccountType, readonly AccountSubtype[]> = {
   EQUITY: ['OPENING_BALANCE', 'OTHER'],
 };
 
+const ALL_ACCOUNT_TYPES: readonly AccountType[] = [
+  'ASSET',
+  'LIABILITY',
+  'INCOME',
+  'EXPENSE',
+  'EQUITY',
+];
+
 export function NewAccountModal({
   isOpen,
   onClose,
@@ -28,6 +36,8 @@ export function NewAccountModal({
   defaultCurrency,
   onCreated,
 }: NewAccountModalProps) {
+  const { t, formatApiError } = useI18n();
+
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('ASSET');
   const [subtype, setSubtype] = useState<AccountSubtype>('CHECKING');
@@ -58,7 +68,7 @@ export function NewAccountModal({
     setErrorMsg(null);
 
     if (!name.trim()) {
-      setErrorMsg('Account name is required.');
+      setErrorMsg(t.ledger.errAccountName);
       return;
     }
 
@@ -87,16 +97,16 @@ export function NewAccountModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Create Ledger Account"
-      subtitle="Add a typed account to this workspace Chart of Accounts."
+      title={t.ledger.newAccountModalTitle}
+      subtitle={t.ledger.newAccountModalSubtitle}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {errorMsg ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#DC2626]"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         ) : null}
@@ -104,9 +114,9 @@ export function NewAccountModal({
         <div>
           <label
             htmlFor="acct-name"
-            className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+            className="mb-1.5 block text-xs font-medium text-[#475569]"
           >
-            Account Name <span className="text-rose-400">*</span>
+            {t.ledger.accountNameLabel} <span className="text-[#DC2626]">*</span>
           </label>
           <input
             id="acct-name"
@@ -115,8 +125,8 @@ export function NewAccountModal({
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Conta Corrente Principal"
-            className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-500/70"
+            placeholder={t.ledger.accountNamePlaceholder}
+            className="qg-input w-full rounded-xl px-3 py-2.5 text-sm placeholder:text-[#94A3B8]"
           />
         </div>
 
@@ -124,40 +134,40 @@ export function NewAccountModal({
           <div>
             <label
               htmlFor="acct-type"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Account Type
+              {t.ledger.accountTypeLabel}
             </label>
             <select
               id="acct-type"
               value={type}
               onChange={(e) => handleTypeChange(e.target.value as AccountType)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
             >
-              <option value="ASSET">ASSET (Checking, Savings, Cash)</option>
-              <option value="LIABILITY">LIABILITY (Cards, Loans)</option>
-              <option value="INCOME">INCOME (Salary, Revenue)</option>
-              <option value="EXPENSE">EXPENSE (Living, Bills)</option>
-              <option value="EQUITY">EQUITY (Opening Balance)</option>
+              {ALL_ACCOUNT_TYPES.map((accountType) => (
+                <option key={accountType} value={accountType}>
+                  {t.enums.accountType[accountType]}
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
             <label
               htmlFor="acct-subtype"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Subtype
+              {t.ledger.subtypeLabel}
             </label>
             <select
               id="acct-subtype"
               value={subtype}
               onChange={(e) => setSubtype(e.target.value as AccountSubtype)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
             >
               {subtypes.map((sub) => (
                 <option key={sub} value={sub}>
-                  {sub}
+                  {t.enums.accountSubtype[sub]}
                 </option>
               ))}
             </select>
@@ -168,56 +178,56 @@ export function NewAccountModal({
           <div>
             <label
               htmlFor="acct-currency"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Currency
+              {t.ledger.currencyLabel}
             </label>
             <select
               id="acct-currency"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
             >
-              <option value="BRL">BRL — Brazilian Real</option>
-              <option value="USD">USD — US Dollar</option>
-              <option value="EUR">EUR — Euro</option>
+              <option value="BRL">BRL</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
             </select>
           </div>
 
           <div>
             <label
               htmlFor="acct-visibility"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Visibility
+              {t.ledger.visibilityLabel}
             </label>
             <select
               id="acct-visibility"
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as Visibility)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
             >
-              <option value="PRIVATE">PRIVATE (Only you)</option>
-              <option value="SHARED">SHARED (All workspace members)</option>
+              <option value="PRIVATE">{t.ledger.visibilityPrivateOption}</option>
+              <option value="SHARED">{t.ledger.visibilitySharedOption}</option>
             </select>
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-800 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-[#E2E8F0] pt-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+            className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC]"
           >
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-4 py-2 text-xs font-semibold text-white hover:bg-[#E64D00] disabled:opacity-60"
           >
             <Landmark className="h-3.5 w-3.5" />
-            <span>{submitting ? 'Creating...' : 'Create Account'}</span>
+            <span>{submitting ? t.ledger.creatingAccountCta : t.ledger.createAccountCta}</span>
           </button>
         </div>
       </form>

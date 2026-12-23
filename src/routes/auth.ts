@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import type { Env } from '../config/env';
 import { asyncHandler } from '../http/async-handler';
@@ -10,6 +10,7 @@ import {
   SlidingWindowRateLimiter,
   type RateLimitSettings,
 } from '../middleware/rate-limit';
+import { hashClientIp, type ProfileRepository } from '../repositories/m4-types';
 import type { AuthRepository } from '../repositories/types';
 import { signAccessToken } from '../security/jwt';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../security/password';
@@ -44,15 +45,50 @@ const loginBodySchema = z
   })
   .strict();
 
+const changePasswordBodySchema = z
+  .object({
+    current_password: z.string().min(1, 'current_password is required').max(128),
+    new_password: z
+      .string()
+      .min(12, 'new_password must be at least 12 characters')
+      .max(128, 'new_password must be at most 128 characters'),
+  })
+  .strict();
+
+const logoutBodySchema = z.object({}).strict();
+
 export interface AuthRouterOptions {
   readonly env: Env;
   readonly authRepo: AuthRepository;
+  readonly profileRepo: ProfileRepository;
   readonly rateLimits: RateLimitSettings;
+  readonly preAuthIpRateLimiter: RequestHandler;
+  readonly requireAuth: RequestHandler;
+  readonly apiRateLimiter: RequestHandler;
 }
 
 export function createAuthRouter(options: AuthRouterOptions): Router {
   const router = Router();
-  const { env, authRepo, rateLimits } = options;
+  const {
+    env,
+    authRepo,
+    profileRepo,
+    rateLimits,
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+  } = options;
+
+  const passwordChangeLimiter = createRateLimitMiddleware([
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.passwordChange),
+      keyFn: (req) => `auth:password:user:${req.auth?.userId ?? 'anonymous'}`,
+    },
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.passwordChange),
+      keyFn: (req) => `auth:password:ip:${extractClientIp(req)}`,
+    },
+  ]);
 
   const registerLimiter = createRateLimitMiddleware([
     {
@@ -178,6 +214,86 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
           display_name: user.displayName,
         },
       });
+    }),
+  );
+
+  router.patch(
+    '/password',
+    preAuthIpRateLimiter,
+    requireAuth,
+    passwordChangeLimiter,
+    asyncHandler(async (req, res) => {
+      if (req.auth === undefined) {
+        throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+
+      const payload = parseWithSchema(changePasswordBodySchema, req.body);
+      if (payload.new_password === payload.current_password) {
+        throw new HttpError(
+          422,
+          'SAME_PASSWORD_FORBIDDEN',
+          'New password must be different from current password',
+        );
+      }
+
+      const passwordRecord = await profileRepo.getUserPasswordHash(req.auth.userId);
+      if (passwordRecord === null) {
+        throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+
+      const currentMatches = await verifyPassword(
+        payload.current_password,
+        passwordRecord.passwordHash,
+      );
+      if (!currentMatches) {
+        throw new HttpError(401, 'INVALID_CREDENTIALS', 'Current password is invalid');
+      }
+
+      const newPasswordHash = await hashPassword(payload.new_password);
+      const updated = await profileRepo.changePasswordAndBumpTokenVersion({
+        userId: req.auth.userId,
+        expectedCurrentPasswordHash: passwordRecord.passwordHash,
+        newPasswordHash,
+        ipHash: hashClientIp(extractClientIp(req)),
+      });
+
+      const accessToken = signAccessToken({
+        userId: updated.userId,
+        tokenVersion: updated.tokenVersion,
+        secret: env.JWT_SECRET,
+        issuer: env.JWT_ISSUER,
+        audience: env.JWT_AUDIENCE,
+        ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
+      });
+
+      res.status(200).json({
+        access_token: accessToken,
+        token_type: 'Bearer',
+        expires_in: env.JWT_ACCESS_TTL_SECONDS,
+      });
+    }),
+  );
+
+  router.post(
+    '/logout',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    asyncHandler(async (req, res) => {
+      if (req.auth === undefined) {
+        throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+
+      if (req.body !== undefined) {
+        parseWithSchema(logoutBodySchema, req.body);
+      }
+
+      await profileRepo.logoutAndBumpTokenVersion({
+        userId: req.auth.userId,
+        ipHash: hashClientIp(extractClientIp(req)),
+      });
+
+      res.status(200).json({ logged_out: true });
     }),
   );
 

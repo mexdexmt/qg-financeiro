@@ -26,15 +26,14 @@ import { MoneyAmount } from '../components/MoneyAmount';
 import { MoneyInput } from '../components/MoneyInput';
 import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
-import { formatIsoDateShort, formatYearMonthLabel } from '../lib/dates';
-import { formatApiError } from '../lib/errors';
-import { formatCents } from '../lib/money';
+import { useI18n } from '../i18n/I18nContext';
 
 type HorizonMonths = 6 | 9 | 12;
 
 export function ForecastView() {
   const { activeWorkspace, canWrite } = useAuth();
   const { isPrivacyMasked } = usePrivacy();
+  const { t, formatMonthLabel, formatApiError } = useI18n();
 
   const [horizon, setHorizon] = useState<HorizonMonths>(6);
   const [forecast, setForecast] = useState<CashflowForecastResponse | null>(null);
@@ -109,6 +108,7 @@ export function ForecastView() {
     overrideIncomeCents,
     overrideFixedEnabled,
     overrideFixedCents,
+    formatApiError,
   ]);
 
   useEffect(() => {
@@ -125,15 +125,15 @@ export function ForecastView() {
     setRecurringError(null);
 
     if (!recName.trim()) {
-      setRecurringError('Item name is required.');
+      setRecurringError(t.forecast.errRecurringName);
       return;
     }
     if (recAmountCents <= 0) {
-      setRecurringError('Amount must be greater than zero.');
+      setRecurringError(t.forecast.errRecurringAmount);
       return;
     }
     if (recDayOfMonth < 1 || recDayOfMonth > 28) {
-      setRecurringError('Day of month must be between 1 and 28.');
+      setRecurringError(t.forecast.errRecurringDay);
       return;
     }
 
@@ -188,31 +188,28 @@ export function ForecastView() {
     <div className="space-y-6">
       {/* Header & Horizon Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">
-            Cash-Flow Forecast
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#111317]">
+            {t.forecast.title}
           </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            6–12 month liquidity projection combining liquid assets, recurring cash-flows, and
-            committed credit card bills.
-          </p>
+          <p className="mt-0.5 text-xs text-[#64748B]">{t.forecast.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Forecast horizon"
-            className="inline-flex rounded-lg border border-slate-700/80 bg-[#111827] p-0.5"
+            aria-label={t.forecast.horizonAria}
+            className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-0.5"
           >
             {([6, 9, 12] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setHorizon(m)}
-                className={`font-num rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`font-num rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
                   horizon === m
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-slate-400 hover:text-slate-100'
+                    ? 'bg-[#FF5500] text-white shadow-xs'
+                    : 'text-[#64748B] hover:text-[#111317]'
                 }`}
               >
                 {m}M
@@ -241,40 +238,35 @@ export function ForecastView() {
               }
               setShowWhatIf((prev) => !prev);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
               overrideIncomeEnabled || overrideFixedEnabled
-                ? 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-                : 'border-slate-700/80 bg-[#111827] text-slate-200 hover:bg-slate-800/80'
+                ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F9FAFC] hover:text-[#111317]'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>What-If</span>
+            <span>{t.forecast.whatIfButton}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void loadForecastData()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111827] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC] hover:text-[#111317] disabled:opacity-60"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#FF5500]' : ''}`} />
+            <span>{t.common.refresh}</span>
           </button>
         </div>
       </div>
 
       {/* Collapsible What-If Override Panel */}
       {showWhatIf ? (
-        <div className="bank-surface rounded-2xl border-amber-500/30 p-4">
+        <div className="qg-card rounded-2xl border-[#FFD8BF] bg-[#FFF0E6]/35 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                What-If Stress Simulation (Non-Persistent)
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                Temporarily override monthly income or fixed bills without changing saved recurring
-                items.
-              </p>
+              <h2 className="text-xs font-semibold text-[#D9480F]">{t.forecast.whatIfTitle}</h2>
+              <p className="text-[11px] text-[#64748B]">{t.forecast.whatIfSubtitle}</p>
             </div>
             {overrideIncomeEnabled || overrideFixedEnabled ? (
               <button
@@ -283,16 +275,16 @@ export function ForecastView() {
                   setOverrideIncomeEnabled(false);
                   setOverrideFixedEnabled(false);
                 }}
-                className="rounded-md border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+                className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569] hover:bg-[#F9FAFC]"
               >
-                Reset to Recurring Baseline
+                {t.forecast.resetBaseline}
               </button>
             ) : null}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="bank-well rounded-xl p-3">
-              <label className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-200">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <label className="mb-2 flex items-center gap-2 text-xs font-medium text-[#111317]">
                 <input
                   type="checkbox"
                   checked={overrideIncomeEnabled}
@@ -303,13 +295,13 @@ export function ForecastView() {
                     }
                     setOverrideIncomeEnabled(enabled);
                   }}
-                  className="h-4 w-4 accent-emerald-500"
+                  className="h-4 w-4 accent-[#FF5500]"
                 />
-                <span>Override Monthly Expected Income</span>
+                <span>{t.forecast.overrideIncomeLabel}</span>
               </label>
               <MoneyInput
                 id="whatif-income"
-                label="Simulated Monthly Income"
+                label={t.forecast.simulatedIncomeLabel}
                 valueCents={overrideIncomeCents}
                 onChangeCents={(v) => {
                   setOverrideIncomeCents(v);
@@ -321,8 +313,8 @@ export function ForecastView() {
               />
             </div>
 
-            <div className="bank-well rounded-xl p-3">
-              <label className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-200">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
+              <label className="mb-2 flex items-center gap-2 text-xs font-medium text-[#111317]">
                 <input
                   type="checkbox"
                   checked={overrideFixedEnabled}
@@ -333,13 +325,13 @@ export function ForecastView() {
                     }
                     setOverrideFixedEnabled(enabled);
                   }}
-                  className="h-4 w-4 accent-amber-500"
+                  className="h-4 w-4 accent-[#FF5500]"
                 />
-                <span>Override Monthly Fixed Bills</span>
+                <span>{t.forecast.overrideFixedLabel}</span>
               </label>
               <MoneyInput
                 id="whatif-fixed"
-                label="Simulated Monthly Fixed Bills"
+                label={t.forecast.simulatedFixedLabel}
                 valueCents={overrideFixedCents}
                 onChangeCents={(v) => {
                   setOverrideFixedCents(v);
@@ -357,79 +349,77 @@ export function ForecastView() {
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-[#FEF2F2] px-4 py-3 text-xs text-[#DC2626]"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       ) : null}
 
       {/* Summary KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="bank-surface rounded-2xl p-4">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Starting Liquid Balance
-          </span>
-          <div className="mt-2 text-xl font-semibold text-slate-100">
+        <div className="qg-card rounded-2xl p-4">
+          <span className="text-xs font-medium text-[#64748B]">{t.forecast.startingBalance}</span>
+          <div className="font-display mt-2 text-xl font-bold text-[#111317]">
             <MoneyAmount
               cents={forecast?.starting_liquid_balance_cents ?? 0}
               currency={currency}
               colorize={(forecast?.starting_liquid_balance_cents ?? 0) < 0}
             />
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">Live ASSET ledger balance</p>
+          <p className="mt-1 text-[11px] text-[#64748B]">{t.forecast.startingBalanceHint}</p>
         </div>
 
-        <div className="bank-surface rounded-2xl p-4">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Committed Card Bills ({horizon}M)
+        <div className="qg-card rounded-2xl p-4">
+          <span className="text-xs font-medium text-[#64748B]">
+            {t.forecast.committedCards(horizon)}
           </span>
-          <div className="mt-2 text-xl font-semibold text-amber-300">
+          <div className="font-display mt-2 text-xl font-bold text-[#D9480F]">
             <MoneyAmount
               cents={forecast?.summary.total_committed_card_cents ?? 0}
               currency={currency}
             />
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">Unpaid statements &amp; parcelas</p>
+          <p className="mt-1 text-[11px] text-[#64748B]">{t.forecast.committedCardsHint}</p>
         </div>
 
-        <div className="bank-surface rounded-2xl p-4">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Min Projected Balance
+        <div className="qg-card rounded-2xl p-4">
+          <span className="text-xs font-medium text-[#64748B]">
+            {t.forecast.minProjectedBalance}
           </span>
-          <div className="mt-2 text-xl font-semibold text-slate-100">
+          <div className="font-display mt-2 text-xl font-bold text-[#111317]">
             <MoneyAmount
               cents={forecast?.summary.min_projected_balance_cents ?? 0}
               currency={currency}
-              colorize
+              colorize={(forecast?.summary.min_projected_balance_cents ?? 0) < 0}
             />
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">Lowest month-end liquidity</p>
+          <p className="mt-1 text-[11px] text-[#64748B]">{t.forecast.minProjectedHint}</p>
         </div>
 
-        <div className="bank-surface rounded-2xl p-4">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Deficit Detection
-          </span>
+        <div className="qg-card rounded-2xl p-4">
+          <span className="text-xs font-medium text-[#64748B]">{t.forecast.statusTitle}</span>
           <div className="mt-2">
             {forecast && forecast.summary.deficit_months_count > 0 ? (
-              <Badge tone="rose" className="px-2.5 py-1 text-xs font-semibold">
+              <Badge tone="danger" className="px-2.5 py-1 text-xs font-semibold">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                Deficit Alert in {forecast.summary.first_deficit_month}
+                {t.forecast.deficitAlertBadge(
+                  forecast.summary.first_deficit_month
+                    ? formatMonthLabel(forecast.summary.first_deficit_month)
+                    : '',
+                )}
               </Badge>
             ) : (
-              <Badge tone="emerald" className="px-2.5 py-1 text-xs font-semibold">
+              <Badge tone="orange" className="px-2.5 py-1 text-xs font-semibold">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Healthy · 0 Deficit Months
+                {t.forecast.healthyBadge}
               </Badge>
             )}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-500">
+          <p className="mt-1.5 text-[11px] text-[#64748B]">
             {forecast && forecast.summary.deficit_months_count > 0
-              ? `${forecast.summary.deficit_months_count} projected deficit ${
-                  forecast.summary.deficit_months_count === 1 ? 'month' : 'months'
-                }`
-              : 'No negative ending balances projected'}
+              ? t.forecast.deficitMonthsNote(forecast.summary.deficit_months_count)
+              : t.forecast.noDeficitNote}
           </p>
         </div>
       </div>
@@ -437,24 +427,22 @@ export function ForecastView() {
       {/* Main Split: Chart + Table (8 cols) | Recurring Side Panel (4 cols) */}
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
-          {/* Pure SVG/CSS Interactive Projection Chart */}
-          <section className="bank-surface rounded-2xl p-5">
+          {/* Pure SVG/CSS Zero-Green Orange & Graphite Chart */}
+          <section className="qg-card rounded-2xl p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-slate-100">
-                  Monthly Cash-Flow &amp; Ending Balance Projection ({horizon} Months)
+                <h2 className="font-display text-sm font-semibold text-[#111317]">
+                  {t.forecast.chartTitle(horizon)}
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Compare expected income vs. fixed bills + credit card bills and projected balance.
-                </p>
+                <p className="text-xs text-[#64748B]">{t.forecast.chartSubtitle}</p>
               </div>
               {activeMonthDetail ? (
-                <div className="font-num flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 bg-[#0b1120] px-3 py-1.5 text-[11px]">
-                  <span className="font-semibold text-slate-200">
-                    {formatYearMonthLabel(activeMonthDetail.month)}
+                <div className="font-num flex flex-wrap items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F9FAFC] px-3 py-1.5 text-[11px]">
+                  <span className="font-semibold text-[#111317]">
+                    {formatMonthLabel(activeMonthDetail.month)}
                   </span>
-                  <span className="text-slate-400">
-                    Net:{' '}
+                  <span className="text-[#64748B]">
+                    {t.forecast.chartNetLabel}{' '}
                     <MoneyAmount
                       cents={activeMonthDetail.net_cashflow_cents}
                       currency={currency}
@@ -463,13 +451,13 @@ export function ForecastView() {
                       className="font-semibold"
                     />
                   </span>
-                  <span className="text-slate-400">
-                    Ending:{' '}
+                  <span className="text-[#64748B]">
+                    {t.forecast.chartEndingLabel}{' '}
                     <MoneyAmount
                       cents={activeMonthDetail.projected_ending_balance_cents}
                       currency={currency}
-                      colorize
-                      className="font-semibold"
+                      colorize={activeMonthDetail.is_deficit}
+                      className="font-semibold text-[#111317]"
                     />
                   </span>
                 </div>
@@ -485,43 +473,41 @@ export function ForecastView() {
                 masked={isPrivacyMasked}
               />
             ) : (
-              <div className="bank-well flex h-56 items-center justify-center rounded-xl text-xs text-slate-400">
-                {loading ? 'Calculating projection...' : 'No forecast months to display.'}
+              <div className="qg-well flex h-56 items-center justify-center rounded-xl text-xs text-[#64748B]">
+                {loading ? t.forecast.chartLoading : t.forecast.chartEmpty}
               </div>
             )}
           </section>
 
           {/* Detailed Monthly Projection Table */}
-          <section className="bank-surface rounded-2xl p-5">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CalendarRange className="h-4 w-4 text-emerald-400" />
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-100">
-                    Monthly Projection Breakdown
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Click any month with credit card bills to inspect per-card statements.
-                  </p>
-                </div>
+          <section className="qg-card rounded-2xl p-5">
+            <div className="mb-4 flex items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E6] text-[#FF5500]">
+                <CalendarRange className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="font-display text-sm font-semibold text-[#111317]">
+                  {t.forecast.tableTitle}
+                </h2>
+                <p className="text-xs text-[#64748B]">{t.forecast.tableSubtitle}</p>
               </div>
             </div>
 
             {forecast && forecast.months.length > 0 ? (
-              <div className="overflow-x-auto rounded-xl border border-slate-800/80 bg-[#0c1322]">
+              <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800/90 text-[11px] uppercase tracking-wider text-slate-400">
-                      <th className="px-3.5 py-2.5 font-medium">Month</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Income</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Fixed Bills</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Card Bills</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Net Flow</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Ending Balance</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Status</th>
+                    <tr className="border-b border-[#E2E8F0] bg-[#F9FAFC] text-[11px] font-semibold text-[#64748B]">
+                      <th className="px-3.5 py-2.5">{t.forecast.colMonth}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t.forecast.colIncome}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t.forecast.colFixed}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t.forecast.colCards}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t.forecast.colNetFlow}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t.forecast.colEnding}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t.forecast.colStatus}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-[#F1F5F9]">
                     {forecast.months.map((m) => {
                       const hasCards = m.card_breakdown.length > 0;
                       const isExpanded = Boolean(expandedMonths[m.month]);
@@ -545,44 +531,39 @@ export function ForecastView() {
                 </table>
               </div>
             ) : (
-              <div className="bank-well flex h-36 items-center justify-center rounded-xl text-xs text-slate-400">
-                No projection table available.
+              <div className="qg-well flex h-36 items-center justify-center rounded-xl text-xs text-[#64748B]">
+                {t.forecast.chartEmpty}
               </div>
             )}
           </section>
         </div>
 
         {/* Side Panel: Recurring Income & Fixed Bills */}
-        <aside className="bank-surface flex flex-col rounded-2xl p-5 xl:col-span-4">
+        <aside className="qg-card flex flex-col rounded-2xl p-5 xl:col-span-4">
           <div className="mb-4">
-            <h2 className="text-sm font-semibold text-slate-100">
-              Recurring Income &amp; Fixed Bills
+            <h2 className="font-display text-sm font-semibold text-[#111317]">
+              {t.forecast.recurringTitle}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Saved monthly baseline items automatically drive your forecast.
-            </p>
+            <p className="mt-0.5 text-xs text-[#64748B]">{t.forecast.recurringSubtitle}</p>
           </div>
 
           {/* Totals Summary */}
-          <div className="bank-well mb-4 grid grid-cols-2 gap-3 rounded-xl p-3 text-xs">
+          <div className="qg-well mb-4 grid grid-cols-2 gap-3 rounded-xl p-3.5 text-xs">
             <div>
-              <div className="flex items-center gap-1 text-[11px] text-emerald-400">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-[#D9480F]">
                 <TrendingUp className="h-3.5 w-3.5" />
-                <span>Monthly Income</span>
+                <span>{t.forecast.monthlyIncome}</span>
               </div>
-              <div className="mt-1 font-semibold text-slate-100">
-                <MoneyAmount
-                  cents={recurringTotals.monthly_income_cents}
-                  currency={currency}
-                />
+              <div className="mt-1 font-semibold text-[#111317]">
+                <MoneyAmount cents={recurringTotals.monthly_income_cents} currency={currency} />
               </div>
             </div>
             <div>
-              <div className="flex items-center gap-1 text-[11px] text-amber-400">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
                 <TrendingDown className="h-3.5 w-3.5" />
-                <span>Fixed Bills</span>
+                <span>{t.forecast.fixedBills}</span>
               </div>
-              <div className="mt-1 font-semibold text-slate-100">
+              <div className="mt-1 font-semibold text-[#111317]">
                 <MoneyAmount
                   cents={recurringTotals.monthly_fixed_expenses_cents}
                   currency={currency}
@@ -594,37 +575,34 @@ export function ForecastView() {
           {/* Active Items List */}
           <div className="mb-5 space-y-2">
             {recurringItems.length === 0 ? (
-              <div className="bank-well rounded-xl px-3.5 py-6 text-center text-xs text-slate-400">
-                No recurring income or fixed bills added yet. Add salary, rent, or utilities below
-                to personalize your projection.
+              <div className="qg-well rounded-xl px-3.5 py-6 text-center text-xs text-[#64748B]">
+                {t.forecast.noRecurringYet}
               </div>
             ) : (
               recurringItems.map((item) => (
                 <div
                   key={item.id}
-                  className="bank-well flex items-center justify-between gap-2 rounded-xl px-3 py-2.5"
+                  className="qg-well flex items-center justify-between gap-2 rounded-xl px-3 py-2.5"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`h-2 w-2 shrink-0 rounded-full ${
-                          item.direction === 'INCOME' ? 'bg-emerald-400' : 'bg-amber-400'
+                          item.direction === 'INCOME' ? 'bg-[#FF5500]' : 'bg-[#64748B]'
                         }`}
                       />
-                      <p className="truncate text-xs font-medium text-slate-100">{item.name}</p>
+                      <p className="truncate text-xs font-medium text-[#111317]">{item.name}</p>
                     </div>
                     <div className="mt-1 flex items-center gap-1.5">
-                      <span className="font-num text-[10px] text-slate-400">
-                        Day {item.day_of_month}
+                      <span className="font-num text-[10px] text-[#64748B]">
+                        {t.forecast.dayOfMonthShort(item.day_of_month)}
                       </span>
                       <VisibilityBadge visibility={item.visibility} />
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <MoneyAmount
-                      cents={
-                        item.direction === 'INCOME' ? item.amount_cents : -item.amount_cents
-                      }
+                      cents={item.direction === 'INCOME' ? item.amount_cents : -item.amount_cents}
                       currency={item.currency}
                       showSign
                       colorize
@@ -635,9 +613,8 @@ export function ForecastView() {
                         type="button"
                         disabled={deletingId === item.id}
                         onClick={() => void handleDeleteRecurring(item.id)}
-                        aria-label={`Remove ${item.name}`}
-                        title="Deactivate recurring item"
-                        className="rounded-md p-1 text-slate-500 transition-colors hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-50"
+                        aria-label={t.forecast.removeRecurringAria(item.name)}
+                        className="rounded-lg p-1 text-[#94A3B8] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -649,15 +626,15 @@ export function ForecastView() {
           </div>
 
           {/* Add Recurring Item Form */}
-          <div className="mt-auto border-t border-slate-800/90 pt-4">
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Add Recurring Cash-Flow
+          <div className="mt-auto border-t border-[#E2E8F0] pt-4">
+            <h3 className="mb-3 text-xs font-semibold text-[#111317]">
+              {t.forecast.addRecurringTitle}
             </h3>
 
             {recurringError ? (
               <div
                 role="alert"
-                className="mb-3 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+                className="mb-3 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2 text-xs text-[#DC2626]"
               >
                 {recurringError}
               </div>
@@ -669,34 +646,34 @@ export function ForecastView() {
                   type="button"
                   disabled={!canWrite}
                   onClick={() => setRecDirection('INCOME')}
-                  className={`rounded-lg border py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-xl border py-1.5 text-xs font-semibold transition-colors ${
                     recDirection === 'INCOME'
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                      : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                      ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                      : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#111317]'
                   }`}
                 >
-                  + Income
+                  {t.forecast.incomeBtn}
                 </button>
                 <button
                   type="button"
                   disabled={!canWrite}
                   onClick={() => setRecDirection('EXPENSE')}
-                  className={`rounded-lg border py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-xl border py-1.5 text-xs font-semibold transition-colors ${
                     recDirection === 'EXPENSE'
-                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
-                      : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                      ? 'border-[#111317] bg-[#F1F5F9] text-[#111317]'
+                      : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#111317]'
                   }`}
                 >
-                  - Fixed Bill
+                  {t.forecast.fixedBillBtn}
                 </button>
               </div>
 
               <div>
                 <label
                   htmlFor="rec-name"
-                  className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                  className="mb-1 block text-xs font-medium text-[#475569]"
                 >
-                  Name
+                  {t.forecast.nameLabel}
                 </label>
                 <input
                   id="rec-name"
@@ -706,14 +683,18 @@ export function ForecastView() {
                   maxLength={100}
                   value={recName}
                   onChange={(e) => setRecName(e.target.value)}
-                  placeholder={recDirection === 'INCOME' ? 'Monthly Salary' : 'Apartment Rent'}
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-500/70 disabled:opacity-50"
+                  placeholder={
+                    recDirection === 'INCOME'
+                      ? t.forecast.incomePlaceholder
+                      : t.forecast.fixedPlaceholder
+                  }
+                  className="qg-input w-full rounded-xl px-3 py-2 text-xs placeholder:text-[#94A3B8] disabled:opacity-50"
                 />
               </div>
 
               <MoneyInput
                 id="rec-amount"
-                label="Monthly Amount"
+                label={t.forecast.monthlyAmountLabel}
                 valueCents={recAmountCents}
                 onChangeCents={setRecAmountCents}
                 currency={currency}
@@ -725,9 +706,9 @@ export function ForecastView() {
                 <div>
                   <label
                     htmlFor="rec-day"
-                    className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-xs font-medium text-[#475569]"
                   >
-                    Day (1–28)
+                    {t.forecast.dayRangeLabel}
                   </label>
                   <input
                     id="rec-day"
@@ -742,26 +723,26 @@ export function ForecastView() {
                         Math.max(1, Math.min(28, Number.parseInt(e.target.value, 10) || 1)),
                       )
                     }
-                    className="font-num w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2 text-xs text-slate-100 outline-none focus:border-emerald-500/70 disabled:opacity-50"
+                    className="qg-input font-num w-full rounded-xl px-3 py-2 text-xs disabled:opacity-50"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="rec-visibility"
-                    className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-xs font-medium text-[#475569]"
                   >
-                    Visibility
+                    {t.forecast.visibilityLabel}
                   </label>
                   <select
                     id="rec-visibility"
                     disabled={!canWrite}
                     value={recVisibility}
                     onChange={(e) => setRecVisibility(e.target.value as Visibility)}
-                    className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2 text-xs text-slate-100 outline-none focus:border-emerald-500/70 disabled:opacity-50"
+                    className="qg-input w-full rounded-xl px-3 py-2 text-xs disabled:opacity-50"
                   >
-                    <option value="PRIVATE">PRIVATE</option>
-                    <option value="SHARED">SHARED</option>
+                    <option value="PRIVATE">{t.enums.visibility.PRIVATE}</option>
+                    <option value="SHARED">{t.enums.visibility.SHARED}</option>
                   </select>
                 </div>
               </div>
@@ -769,10 +750,12 @@ export function ForecastView() {
               <button
                 type="submit"
                 disabled={!canWrite || savingRecurring}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#FF5500] px-3 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{savingRecurring ? 'Saving...' : 'Save Recurring Item'}</span>
+                <span>
+                  {savingRecurring ? t.forecast.savingRecurringCta : t.forecast.saveRecurringCta}
+                </span>
               </button>
             </form>
           </div>
@@ -795,6 +778,8 @@ function ForecastSvgChart({
   onSelectMonth: (month: string) => void;
   masked: boolean;
 }) {
+  const { t, formatCurrency, formatMonthLabel } = useI18n();
+
   const width = 760;
   const height = 240;
   const padTop = 20;
@@ -832,14 +817,14 @@ function ForecastSvgChart({
     .join(' ');
 
   return (
-    <div className="bank-well rounded-xl p-3">
+    <div className="qg-well rounded-xl p-3">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="h-60 w-full select-none"
         role="img"
-        aria-label="Monthly cash-flow projection bar and balance trend chart"
+        aria-label={t.forecast.chartAria}
       >
-        {/* Subtle horizontal reference gridlines */}
+        {/* Subtle horizontal gridlines */}
         {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
           const y = padTop + frac * plotH;
           return (
@@ -849,7 +834,7 @@ function ForecastSvgChart({
               x2={width - padRight}
               y1={y}
               y2={y}
-              stroke="rgba(148,163,184,0.1)"
+              stroke="#E2E8F0"
               strokeDasharray="3 3"
             />
           );
@@ -861,7 +846,7 @@ function ForecastSvgChart({
           x2={width - padRight}
           y1={zeroY}
           y2={zeroY}
-          stroke="rgba(148,163,184,0.35)"
+          stroke="#CBD5E1"
           strokeWidth={1.2}
         />
 
@@ -880,7 +865,7 @@ function ForecastSvgChart({
 
           const incomeX = cx - barW - 2;
           const outflowX = cx + 2;
-          const shortMonth = formatYearMonthLabel(m.month).split(' ')[0] ?? m.month;
+          const shortMonth = formatMonthLabel(m.month, true);
 
           return (
             <g
@@ -895,17 +880,17 @@ function ForecastSvgChart({
                 y={padTop}
                 width={Math.max(4, colW - 4)}
                 height={plotH}
-                rx={6}
+                rx={8}
                 fill={
                   m.is_deficit
-                    ? 'rgba(244,63,94,0.11)'
+                    ? 'rgba(220,38,38,0.08)'
                     : isSelected
-                      ? 'rgba(16,185,129,0.08)'
+                      ? 'rgba(255,85,0,0.07)'
                       : 'transparent'
                 }
               />
 
-              {/* Income bar (Emerald) */}
+              {/* Expected Income bar (#FF5500) */}
               {incomeH > 0 ? (
                 <rect
                   x={incomeX}
@@ -913,11 +898,11 @@ function ForecastSvgChart({
                   width={barW}
                   height={incomeH}
                   rx={3}
-                  fill="rgba(16,185,129,0.75)"
+                  fill="#FF5500"
                 />
               ) : null}
 
-              {/* Fixed Bills segment (Slate) */}
+              {/* Fixed Bills base (#94A3B8) */}
               {fixedH > 0 ? (
                 <rect
                   x={outflowX}
@@ -925,11 +910,11 @@ function ForecastSvgChart({
                   width={barW}
                   height={fixedH}
                   rx={cardH > 0 ? 0 : 3}
-                  fill="rgba(100,116,139,0.75)"
+                  fill="#94A3B8"
                 />
               ) : null}
 
-              {/* Card Bills stacked segment (Amber / Rose) */}
+              {/* Card Bills stacked segment (#FF8533 / #DC2626 on deficit) */}
               {cardH > 0 ? (
                 <rect
                   x={outflowX}
@@ -937,7 +922,7 @@ function ForecastSvgChart({
                   width={barW}
                   height={cardH}
                   rx={3}
-                  fill={m.is_deficit ? 'rgba(244,63,94,0.88)' : 'rgba(245,158,11,0.85)'}
+                  fill={m.is_deficit ? '#DC2626' : '#FF8533'}
                 />
               ) : null}
 
@@ -946,7 +931,7 @@ function ForecastSvgChart({
                 x={cx}
                 y={height - 12}
                 textAnchor="middle"
-                fill={isSelected ? '#f8fafc' : '#94a3b8'}
+                fill={isSelected ? '#111317' : '#64748B'}
                 fontSize={10}
                 fontWeight={isSelected ? 700 : 500}
               >
@@ -954,18 +939,18 @@ function ForecastSvgChart({
               </text>
 
               <title>
-                {`${formatYearMonthLabel(m.month)} — Income: ${formatCents(m.expected_income_cents, currency, { masked })} | Fixed: ${formatCents(m.fixed_expenses_cents, currency, { masked })} | Cards: ${formatCents(m.card_statements_due_cents, currency, { masked })} | Ending: ${formatCents(m.projected_ending_balance_cents, currency, { masked })}`}
+                {`${formatMonthLabel(m.month)} — ${t.forecast.colIncome}: ${formatCurrency(m.expected_income_cents, currency, { masked })} | ${t.forecast.colFixed}: ${formatCurrency(m.fixed_expenses_cents, currency, { masked })} | ${t.forecast.colCards}: ${formatCurrency(m.card_statements_due_cents, currency, { masked })} | ${t.forecast.colEnding}: ${formatCurrency(m.projected_ending_balance_cents, currency, { masked })}`}
               </title>
             </g>
           );
         })}
 
-        {/* Projected Ending Balance Line */}
+        {/* Projected Ending Balance Line (Graphite #111317) */}
         {months.length > 1 ? (
           <polyline
             fill="none"
-            stroke="#2dd4bf"
-            strokeWidth={2.2}
+            stroke="#111317"
+            strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
             points={linePoints}
@@ -983,31 +968,31 @@ function ForecastSvgChart({
               cx={cx}
               cy={cy}
               r={isSelected ? 5 : 3.5}
-              fill={m.is_deficit ? '#fb7185' : '#2dd4bf'}
-              stroke="#0b1120"
-              strokeWidth={1.5}
+              fill={m.is_deficit ? '#DC2626' : '#D9480F'}
+              stroke="#FFFFFF"
+              strokeWidth={1.8}
             />
           );
         })}
       </svg>
 
-      {/* Legend */}
-      <div className="mt-2 flex flex-wrap items-center gap-4 border-t border-slate-800/80 pt-2.5 text-[11px] text-slate-400">
+      {/* Legend (Zero Green!) */}
+      <div className="mt-2 flex flex-wrap items-center gap-4 border-t border-[#E2E8F0] pt-2.5 text-[11px] text-[#64748B]">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/80" />
-          Expected Income
+          <span className="h-2.5 w-2.5 rounded-xs bg-[#FF5500]" />
+          {t.forecast.legendIncome}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-slate-500/80" />
-          Fixed Bills
+          <span className="h-2.5 w-2.5 rounded-xs bg-[#94A3B8]" />
+          {t.forecast.legendFixed}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-amber-500/85" />
-          Card Bills / Parcelas
+          <span className="h-2.5 w-2.5 rounded-xs bg-[#FF8533]" />
+          {t.forecast.legendCardBills}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-4 rounded-full bg-teal-400" />
-          Projected Ending Balance
+          <span className="h-0.5 w-4 rounded-full bg-[#111317]" />
+          {t.forecast.legendEndingBalance}
         </span>
       </div>
     </div>
@@ -1027,91 +1012,84 @@ function ForecastMonthTableRow({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
+  const { t, formatDate, formatMonthLabel } = useI18n();
+
   return (
     <>
       <tr
         onClick={onToggle}
         className={`transition-colors ${hasCards ? 'cursor-pointer' : ''} ${
-          month.is_deficit
-            ? 'bg-rose-500/5 hover:bg-rose-500/10'
-            : 'hover:bg-slate-800/35'
+          month.is_deficit ? 'bg-[#FEF2F2]/60 hover:bg-[#FEF2F2]' : 'hover:bg-[#F9FAFC]'
         }`}
       >
         <td className="whitespace-nowrap px-3.5 py-3">
           <div className="flex items-center gap-1.5">
             {hasCards ? (
               isExpanded ? (
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                <ChevronDown className="h-3.5 w-3.5 text-[#94A3B8]" />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" />
               )
             ) : (
               <span className="inline-block w-3.5" />
             )}
-            <span className="font-medium text-slate-100">
-              {formatYearMonthLabel(month.month)}
-            </span>
+            <span className="font-medium text-[#111317]">{formatMonthLabel(month.month)}</span>
           </div>
         </td>
-        <td className="whitespace-nowrap px-3.5 py-3 text-right text-emerald-300">
+        <td className="whitespace-nowrap px-3.5 py-3 text-right font-medium text-[#D9480F]">
           <MoneyAmount cents={month.expected_income_cents} currency={currency} />
         </td>
-        <td className="whitespace-nowrap px-3.5 py-3 text-right text-slate-300">
+        <td className="whitespace-nowrap px-3.5 py-3 text-right text-[#475569]">
           <MoneyAmount cents={month.fixed_expenses_cents} currency={currency} />
         </td>
-        <td className="whitespace-nowrap px-3.5 py-3 text-right font-medium text-amber-300">
+        <td className="whitespace-nowrap px-3.5 py-3 text-right font-medium text-[#111317]">
           <MoneyAmount cents={month.card_statements_due_cents} currency={currency} />
         </td>
         <td className="whitespace-nowrap px-3.5 py-3 text-right font-medium">
-          <MoneyAmount
-            cents={month.net_cashflow_cents}
-            currency={currency}
-            showSign
-            colorize
-          />
+          <MoneyAmount cents={month.net_cashflow_cents} currency={currency} showSign colorize />
         </td>
-        <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold">
+        <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold text-[#111317]">
           <MoneyAmount
             cents={month.projected_ending_balance_cents}
             currency={currency}
-            colorize
+            colorize={month.is_deficit}
           />
         </td>
         <td className="whitespace-nowrap px-3.5 py-3 text-right">
           {month.is_deficit ? (
-            <Badge tone="rose">Deficit</Badge>
+            <Badge tone="danger">{t.forecast.statusDeficit}</Badge>
           ) : (
-            <Badge tone="emerald">Healthy</Badge>
+            <Badge tone="orange">{t.forecast.statusHealthy}</Badge>
           )}
         </td>
       </tr>
 
       {isExpanded && hasCards ? (
-        <tr className="bg-[#090f1c]">
+        <tr className="bg-[#F9FAFC]">
           <td colSpan={7} className="px-6 py-3">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Committed Credit Card Statements · {formatYearMonthLabel(month.month)}
+            <p className="mb-2 text-[11px] font-semibold text-[#64748B]">
+              {t.forecast.committedForMonth(formatMonthLabel(month.month))}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {month.card_breakdown.map((card) => (
                 <div
                   key={card.statement_id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-[#0d1424] px-3 py-2 text-[11px]"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-[11px]"
                 >
                   <div className="flex items-center gap-2">
-                    <CreditCard className="h-3.5 w-3.5 text-amber-400" />
+                    <CreditCard className="h-3.5 w-3.5 text-[#FF5500]" />
                     <div>
-                      <p className="font-medium text-slate-100">{card.card_name}</p>
-                      <p className="font-num text-slate-400">
-                        Due {formatIsoDateShort(card.due_date)} · {card.installment_count}{' '}
-                        {card.installment_count === 1 ? 'installment' : 'installments'}
+                      <p className="font-semibold text-[#111317]">{card.card_name}</p>
+                      <p className="font-num text-[#64748B]">
+                        {t.cards.dueOn(formatDate(card.due_date))} ·{' '}
+                        {t.forecast.installmentsCount(card.installment_count)}
                       </p>
                     </div>
                   </div>
                   <MoneyAmount
                     cents={card.amount_cents}
                     currency={currency}
-                    className="font-semibold text-amber-300"
+                    className="font-semibold text-[#D9480F]"
                   />
                 </div>
               ))}

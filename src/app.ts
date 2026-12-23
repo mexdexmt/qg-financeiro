@@ -19,9 +19,11 @@ import { createAccountsRouter } from './routes/accounts';
 import { createAuthRouter } from './routes/auth';
 import { createBucketsRouter } from './routes/buckets';
 import { createCardsRouter } from './routes/cards';
+import { createControlRouter } from './routes/control';
 import { createForecastRouter } from './routes/forecast';
 import { createGoalsRouter } from './routes/goals';
 import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
+import { createMeRouter } from './routes/me';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
 
@@ -89,17 +91,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Public health probes (M0)
   app.use(createHealthRouter({ checkDb: options.checkDb }));
 
-  // M1 Authentication routes (public, pre-KDF rate-limited)
-  app.use(
-    '/api/v1/auth',
-    createAuthRouter({
-      env,
-      authRepo: repositories.auth,
-      rateLimits,
-    }),
-  );
-
-  // M1 Protected routes:
+  // Protected route middleware chain:
   // 1. Pre-auth IP limiter prevents unauthenticated / revoked-JWT DB pool floods (QG-SEC-022)
   // 2. HS256 JWT + live token_version check (`requireAuth`)
   // 3. Per-user authenticated API rate limiter (`120/1m`)
@@ -116,6 +108,37 @@ export function createApp(options: CreateAppOptions = {}): Express {
       keyFn: (req) => `api:user:${req.auth?.userId ?? extractClientIp(req)}`,
     },
   ]);
+
+  // M1/Wave 2 Authentication routes:
+  // - /register, /login: public, pre-KDF rate-limited
+  // - /password, /logout: protected by preAuthIpRateLimiter -> requireAuth (+ pre-KDF limiter on /password)
+  app.use(
+    '/api/v1/auth',
+    createAuthRouter({
+      env,
+      authRepo: repositories.auth,
+      profileRepo: repositories.profile,
+      rateLimits,
+      preAuthIpRateLimiter,
+      requireAuth,
+      apiRateLimiter,
+    }),
+  );
+
+  app.use(
+    '/api/v1/me',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createMeRouter({ profileRepo: repositories.profile }),
+  );
+  app.use(
+    '/api/v1/control',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createControlRouter(),
+  );
 
   app.use(
     '/api/v1/workspaces',

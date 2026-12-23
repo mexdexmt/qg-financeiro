@@ -17,12 +17,11 @@ import type {
   Visibility,
 } from '../../api/types';
 import { Modal } from '../../components/Modal';
-import { formatApiError } from '../../lib/errors';
+import { useI18n } from '../../i18n/I18nContext';
 import {
   BASIS_POINTS_TOTAL,
   MAX_ALLOCATION_BUCKETS,
   formatBpsForInput,
-  formatBpsPercent,
   parsePercentInputToBps,
 } from '../../lib/money';
 
@@ -48,51 +47,14 @@ interface EditableBucketRow {
   linkedAccountId: string;
 }
 
-const BUCKET_CATEGORIES: ReadonlyArray<{ value: BucketCategory; label: string }> = [
-  { value: 'EMERGENCY_RESERVE', label: 'Emergency Reserve' },
-  { value: 'FIXED_INCOME', label: 'Fixed Income' },
-  { value: 'VARIABLE_INCOME', label: 'Variable Income' },
-  { value: 'ESSENTIALS', label: 'Essentials' },
-  { value: 'GOALS', label: 'Goals' },
-  { value: 'CUSTOM', label: 'Custom' },
+const BUCKET_CATEGORIES: readonly BucketCategory[] = [
+  'EMERGENCY_RESERVE',
+  'FIXED_INCOME',
+  'VARIABLE_INCOME',
+  'ESSENTIALS',
+  'GOALS',
+  'CUSTOM',
 ];
-
-function buildStarterRows(): EditableBucketRow[] {
-  return [
-    {
-      rowKey: 'starter-0',
-      name: 'Essentials & Living',
-      category: 'ESSENTIALS',
-      targetBps: 5000,
-      targetText: '50.00',
-      linkedAccountId: '',
-    },
-    {
-      rowKey: 'starter-1',
-      name: 'Emergency Reserve',
-      category: 'EMERGENCY_RESERVE',
-      targetBps: 2000,
-      targetText: '20.00',
-      linkedAccountId: '',
-    },
-    {
-      rowKey: 'starter-2',
-      name: 'Long-Term Investments',
-      category: 'FIXED_INCOME',
-      targetBps: 2200,
-      targetText: '22.00',
-      linkedAccountId: '',
-    },
-    {
-      rowKey: 'starter-3',
-      name: 'Short-Term Goals',
-      category: 'GOALS',
-      targetBps: 800,
-      targetText: '8.00',
-      linkedAccountId: '',
-    },
-  ];
-}
 
 export function EditBucketsModal({
   isOpen,
@@ -105,6 +67,8 @@ export function EditBucketsModal({
   assetAccounts,
   onSaved,
 }: EditBucketsModalProps) {
+  const { locale, t, formatPercentFromBps, formatApiError } = useI18n();
+
   const [visibility, setVisibility] = useState<Visibility>(initialVisibility);
   const [currency, setCurrency] = useState(initialCurrency || defaultCurrency);
   const [rows, setRows] = useState<EditableBucketRow[]>([]);
@@ -132,9 +96,49 @@ export function EditBucketsModal({
         })),
       );
     } else {
-      setRows(buildStarterRows());
+      setRows([
+        {
+          rowKey: 'starter-0',
+          name: t.enums.bucketCategory.ESSENTIALS,
+          category: 'ESSENTIALS',
+          targetBps: 5000,
+          targetText: '50.00',
+          linkedAccountId: '',
+        },
+        {
+          rowKey: 'starter-1',
+          name: t.enums.bucketCategory.EMERGENCY_RESERVE,
+          category: 'EMERGENCY_RESERVE',
+          targetBps: 2000,
+          targetText: '20.00',
+          linkedAccountId: '',
+        },
+        {
+          rowKey: 'starter-2',
+          name: t.enums.bucketCategory.FIXED_INCOME,
+          category: 'FIXED_INCOME',
+          targetBps: 2200,
+          targetText: '22.00',
+          linkedAccountId: '',
+        },
+        {
+          rowKey: 'starter-3',
+          name: t.enums.bucketCategory.GOALS,
+          category: 'GOALS',
+          targetBps: 800,
+          targetText: '8.00',
+          linkedAccountId: '',
+        },
+      ]);
     }
-  }, [isOpen, initialVisibility, initialCurrency, defaultCurrency, existingBuckets]);
+  }, [
+    isOpen,
+    initialVisibility,
+    initialCurrency,
+    defaultCurrency,
+    existingBuckets,
+    t.enums.bucketCategory,
+  ]);
 
   const compatibleAssets = useMemo(
     () =>
@@ -153,7 +157,6 @@ export function EditBucketsModal({
     [compatibleAssets],
   );
 
-  // Clear incompatible linkedAccountIds when scope visibility or currency changes
   useEffect(() => {
     setRows((prev) =>
       prev.map((row) =>
@@ -164,10 +167,7 @@ export function EditBucketsModal({
     );
   }, [compatibleAssetIdSet]);
 
-  const totalBps = useMemo(
-    () => rows.reduce((acc, row) => acc + row.targetBps, 0),
-    [rows],
-  );
+  const totalBps = useMemo(() => rows.reduce((acc, row) => acc + row.targetBps, 0), [rows]);
   const remainingBps = BASIS_POINTS_TOTAL - totalBps;
   const isExactTotal = totalBps === BASIS_POINTS_TOTAL;
 
@@ -262,15 +262,15 @@ export function EditBucketsModal({
     setErrorMsg(null);
 
     if (!isExactTotal) {
-      setErrorMsg('Bucket percentages must sum to exactly 100.00% (10,000 basis points).');
+      setErrorMsg(t.buckets.errBpsSum);
       return;
     }
     if (!allNamesNonEmpty) {
-      setErrorMsg('Every allocation bucket must have a non-empty name.');
+      setErrorMsg(t.buckets.errEmptyBucketName);
       return;
     }
     if (duplicateNames.size > 0) {
-      setErrorMsg('Bucket names must be unique (case-insensitive).');
+      setErrorMsg(t.buckets.errDuplicateBucketName);
       return;
     }
 
@@ -306,17 +306,17 @@ export function EditBucketsModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Edit Allocation Rules (10,000 bps)"
-      subtitle="Define 1–20 buckets summing to exactly 100.00% and link distinct ASSET accounts."
+      title={t.buckets.editModalTitle}
+      subtitle={t.buckets.editModalSubtitle}
       maxWidthClass="max-w-3xl"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {errorMsg ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#DC2626]"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         ) : null}
@@ -326,89 +326,89 @@ export function EditBucketsModal({
           <div>
             <label
               htmlFor="buckets-scope-visibility"
-              className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-xs font-medium text-[#475569]"
             >
-              Scope Visibility
+              {t.buckets.scopeVisibilityLabel}
             </label>
             <select
               id="buckets-scope-visibility"
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as Visibility)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2 text-xs font-medium text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2 text-xs font-medium"
             >
-              <option value="PRIVATE">PRIVATE (Personal Allocation Plan)</option>
-              <option value="SHARED">SHARED (Workspace / Family Plan)</option>
+              <option value="PRIVATE">{t.buckets.scopePrivateOption}</option>
+              <option value="SHARED">{t.buckets.scopeSharedOption}</option>
             </select>
           </div>
 
           <div>
             <label
               htmlFor="buckets-scope-currency"
-              className="mb-1 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-xs font-medium text-[#475569]"
             >
-              Currency
+              {t.cards.currencyLabel}
             </label>
             <select
               id="buckets-scope-currency"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2 text-xs font-medium text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2 text-xs font-medium"
             >
-              <option value="BRL">BRL — Brazilian Real</option>
-              <option value="USD">USD — US Dollar</option>
-              <option value="EUR">EUR — Euro</option>
+              <option value="BRL">BRL</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
             </select>
           </div>
         </div>
 
-        {/* Live 100.00% Basis-Points Progress Meter */}
+        {/* Live 100.00% Basis-Points Progress Meter (Zero Green!) */}
         <div
           className={`rounded-xl border p-3.5 ${
             isExactTotal
-              ? 'border-emerald-500/40 bg-emerald-500/10'
+              ? 'border-[#FFD8BF] bg-[#FFF0E6]'
               : totalBps > BASIS_POINTS_TOTAL
-                ? 'border-rose-500/40 bg-rose-500/10'
-                : 'border-amber-500/40 bg-amber-500/10'
+                ? 'border-red-200 bg-[#FEF2F2]'
+                : 'border-amber-200 bg-amber-50'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-semibold">
               {isExactTotal ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <CheckCircle2 className="h-4 w-4 text-[#D9480F]" />
               ) : (
-                <PieChart className="h-4 w-4 text-amber-400" />
+                <PieChart className="h-4 w-4 text-amber-600" />
               )}
-              <span className="font-num text-slate-100">
-                Total: {formatBpsPercent(totalBps)} / 100.00%
+              <span className="font-num text-[#111317]">
+                {t.buckets.totalMeterPrefix(formatPercentFromBps(totalBps))}
               </span>
-              <span className="font-num text-[11px] font-normal text-slate-300">
-                ({totalBps.toLocaleString('en-US')} / 10,000 bps)
+              <span className="font-num text-[11px] font-normal text-[#64748B]">
+                ({totalBps.toLocaleString(locale)} / 10,000 bps)
               </span>
             </div>
             <span
               className={`font-num text-xs font-semibold ${
                 isExactTotal
-                  ? 'text-emerald-300'
+                  ? 'text-[#D9480F]'
                   : remainingBps > 0
-                    ? 'text-amber-300'
-                    : 'text-rose-300'
+                    ? 'text-amber-800'
+                    : 'text-[#DC2626]'
               }`}
             >
               {isExactTotal
-                ? 'Exact 100.00% — Ready to save'
+                ? t.buckets.exactReady
                 : remainingBps > 0
-                  ? `${formatBpsPercent(remainingBps)} remaining`
-                  : `${formatBpsPercent(Math.abs(remainingBps))} over limit`}
+                  ? t.buckets.remainingPct(formatPercentFromBps(remainingBps))
+                  : t.buckets.overLimitPct(formatPercentFromBps(Math.abs(remainingBps)))}
             </span>
           </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-900/90">
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/90">
             <div
               className={`h-full rounded-full transition-all ${
                 isExactTotal
-                  ? 'bg-emerald-500'
+                  ? 'bg-[#FF5500]'
                   : totalBps > BASIS_POINTS_TOTAL
-                    ? 'bg-rose-500'
-                    : 'bg-amber-400'
+                    ? 'bg-[#DC2626]'
+                    : 'bg-[#FF8533]'
               }`}
               style={{ width: `${meterPct}%` }}
             />
@@ -418,17 +418,17 @@ export function EditBucketsModal({
         {/* Bucket Rows */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Buckets ({rows.length}/{MAX_ALLOCATION_BUCKETS})
+            <span className="text-xs font-semibold text-[#475569]">
+              {t.buckets.bucketsCountLabel(rows.length, MAX_ALLOCATION_BUCKETS)}
             </span>
             <button
               type="button"
               onClick={handleAddRow}
               disabled={rows.length >= MAX_ALLOCATION_BUCKETS}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0b1120] px-2.5 py-1 text-xs font-medium text-emerald-300 hover:border-emerald-500/50 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#FFD8BF] bg-[#FFF0E6] px-2.5 py-1 text-xs font-semibold text-[#D9480F] hover:bg-[#FFE3D1] disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add Bucket</span>
+              <span>{t.buckets.addBucketCta}</span>
             </button>
           </div>
 
@@ -444,7 +444,7 @@ export function EditBucketsModal({
             return (
               <div
                 key={row.rowKey}
-                className="bank-well grid items-start gap-2.5 rounded-xl p-3 sm:grid-cols-12"
+                className="qg-well grid items-start gap-2.5 rounded-xl p-3 sm:grid-cols-12"
               >
                 {/* Reorder Controls */}
                 <div className="flex items-center gap-1 sm:col-span-1 sm:flex-col sm:pt-4">
@@ -452,8 +452,8 @@ export function EditBucketsModal({
                     type="button"
                     disabled={idx === 0}
                     onClick={() => handleMoveRow(idx, -1)}
-                    aria-label={`Move bucket ${idx + 1} up`}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-25"
+                    aria-label={t.buckets.moveUpAria(idx + 1)}
+                    className="rounded p-1 text-[#64748B] hover:bg-white hover:text-[#111317] disabled:opacity-25"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
                   </button>
@@ -461,8 +461,8 @@ export function EditBucketsModal({
                     type="button"
                     disabled={idx === rows.length - 1}
                     onClick={() => handleMoveRow(idx, 1)}
-                    aria-label={`Move bucket ${idx + 1} down`}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-25"
+                    aria-label={t.buckets.moveDownAria(idx + 1)}
+                    className="rounded p-1 text-[#64748B] hover:bg-white hover:text-[#111317] disabled:opacity-25"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>
@@ -473,9 +473,9 @@ export function EditBucketsModal({
                   <div>
                     <label
                       htmlFor={`bucket-name-${row.rowKey}`}
-                      className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400"
+                      className="mb-1 block text-[11px] font-medium text-[#64748B]"
                     >
-                      Bucket Name
+                      {t.buckets.bucketNameLabel}
                     </label>
                     <input
                       id={`bucket-name-${row.rowKey}`}
@@ -490,20 +490,20 @@ export function EditBucketsModal({
                           ),
                         )
                       }
-                      placeholder="Emergency Reserve"
-                      className={`w-full rounded-lg border bg-[#0b1120] px-2.5 py-2 text-xs text-slate-100 outline-none placeholder:text-slate-500 ${
-                        isDuplicateName
-                          ? 'border-rose-500/70'
-                          : 'border-slate-700/80 focus:border-emerald-500/70'
+                      placeholder={t.buckets.bucketNamePlaceholder}
+                      className={`qg-input w-full rounded-xl px-2.5 py-2 text-xs placeholder:text-[#94A3B8] ${
+                        isDuplicateName ? 'border-[#DC2626]' : ''
                       }`}
                     />
                     {isDuplicateName ? (
-                      <p className="mt-0.5 text-[10px] text-rose-400">Duplicate bucket name</p>
+                      <p className="mt-0.5 text-[10px] text-[#DC2626]">
+                        {t.buckets.duplicateNameHint}
+                      </p>
                     ) : null}
                   </div>
 
                   <select
-                    aria-label={`Category for bucket ${idx + 1}`}
+                    aria-label={t.buckets.categoryAria(idx + 1)}
                     value={row.category}
                     onChange={(e) =>
                       setRows((prev) =>
@@ -514,25 +514,25 @@ export function EditBucketsModal({
                         ),
                       )
                     }
-                    className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-1.5 text-[11px] text-slate-300 outline-none focus:border-emerald-500/70"
+                    className="qg-input w-full rounded-xl px-2.5 py-1.5 text-[11px] text-[#475569]"
                   >
                     {BUCKET_CATEGORIES.map((cat) => (
-                      <option key={cat.value} value={cat.value}>
-                        {cat.label}
+                      <option key={cat} value={cat}>
+                        {t.enums.bucketCategory[cat]}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Target Percentage (Basis Points) */}
+                {/* Target Percentage */}
                 <div className="sm:col-span-3">
                   <label
                     htmlFor={`bucket-bps-${row.rowKey}`}
-                    className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-[11px] font-medium text-[#64748B]"
                   >
-                    Target % ({row.targetBps} bps)
+                    {t.buckets.targetPctLabel} ({row.targetBps} bps)
                   </label>
-                  <div className="flex items-center rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 focus-within:border-emerald-500/70">
+                  <div className="flex items-center rounded-xl border border-[#CBD5E1] bg-white px-2.5 focus-within:border-[#FF5500] focus-within:ring-3 focus-within:ring-[#FF5500]/15">
                     <input
                       id={`bucket-bps-${row.rowKey}`}
                       type="text"
@@ -559,28 +559,28 @@ export function EditBucketsModal({
                           ),
                         )
                       }
-                      className="font-num w-full bg-transparent py-2 text-right text-xs font-semibold text-slate-100 outline-none"
+                      className="font-num w-full bg-transparent py-2 text-right text-xs font-semibold text-[#111317] outline-none"
                     />
-                    <span className="font-num ml-1 select-none text-xs text-slate-400">%</span>
+                    <span className="font-num ml-1 select-none text-xs text-[#64748B]">%</span>
                   </div>
                   {!isExactTotal ? (
                     <button
                       type="button"
                       onClick={() => handleAutoFillRow(row.rowKey)}
-                      className="mt-1 text-[10px] font-medium text-teal-400 hover:text-teal-300"
+                      className="mt-1 text-[10px] font-semibold text-[#FF5500] hover:text-[#D9480F]"
                     >
-                      Set to balance 100.00%
+                      {t.buckets.balanceToHundredCta}
                     </button>
                   ) : null}
                 </div>
 
-                {/* Linked ASSET Account */}
+                {/* Linked Account */}
                 <div className="sm:col-span-3">
                   <label
                     htmlFor={`bucket-acct-${row.rowKey}`}
-                    className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400"
+                    className="mb-1 block text-[11px] font-medium text-[#64748B]"
                   >
-                    Linked ASSET Account
+                    {t.buckets.linkedAccountLabel}
                   </label>
                   <select
                     id={`bucket-acct-${row.rowKey}`}
@@ -594,15 +594,15 @@ export function EditBucketsModal({
                         ),
                       )
                     }
-                    className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-2 text-xs text-slate-200 outline-none focus:border-emerald-500/70"
+                    className="qg-input w-full rounded-xl px-2.5 py-2 text-xs"
                   >
-                    <option value="">Unlinked (Manual / Plan Only)</option>
+                    <option value="">{t.buckets.unlinkedOption}</option>
                     {compatibleAssets.map((acct) => {
                       const usedElsewhere = chosenByOtherRows.has(acct.id);
                       return (
                         <option key={acct.id} value={acct.id} disabled={usedElsewhere}>
-                          {acct.name} ({acct.visibility})
-                          {usedElsewhere ? ' — already linked' : ''}
+                          {acct.name} ({t.enums.visibility[acct.visibility]})
+                          {usedElsewhere ? t.buckets.alreadyLinkedSuffix : ''}
                         </option>
                       );
                     })}
@@ -615,8 +615,8 @@ export function EditBucketsModal({
                     type="button"
                     disabled={rows.length <= 1}
                     onClick={() => handleRemoveRow(row.rowKey)}
-                    aria-label={`Remove bucket ${idx + 1}`}
-                    className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-25"
+                    aria-label={t.buckets.removeBucketAria(idx + 1)}
+                    className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-25"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -626,21 +626,21 @@ export function EditBucketsModal({
           })}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-800 pt-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-[#E2E8F0] pt-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+            className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC]"
           >
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="submit"
             disabled={!canSave}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-4 py-2 text-xs font-semibold text-white hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>{submitting ? 'Saving Rules...' : 'Save Allocation Rules'}</span>
+            <span>{submitting ? t.buckets.savingRulesCta : t.buckets.saveRulesCta}</span>
           </button>
         </div>
       </form>

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -18,6 +19,8 @@ export function Modal({
   maxWidthClass = 'max-w-xl',
   children,
 }: ModalProps) {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -37,7 +40,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111317]/35 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-dialog-title"
@@ -48,20 +51,23 @@ export function Modal({
       }}
     >
       <div
-        className={`bank-surface-elevated flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl shadow-2xl shadow-black/60 ${maxWidthClass}`}
+        className={`qg-card-elevated qg-modal-enter flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl ${maxWidthClass}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800/90 px-6 py-4">
-          <div>
-            <h2 id="modal-dialog-title" className="text-base font-semibold text-slate-100">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-4">
+          <div className="min-w-0">
+            <h2
+              id="modal-dialog-title"
+              className="font-display text-base font-semibold text-[#111317]"
+            >
               {title}
             </h2>
-            {subtitle ? <p className="mt-0.5 text-xs text-slate-400">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            aria-label={t.common.closeModalAria}
+            className="rounded-lg p-1.5 text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#111317]"
           >
             <X className="h-4 w-4" />
           </button>

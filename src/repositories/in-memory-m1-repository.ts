@@ -3,6 +3,7 @@ import { assertBalancedEntries, DomainMathError } from '../domain/money';
 import { HttpError } from '../http/errors';
 import { createInMemoryM2Repositories } from './in-memory-m2-repository';
 import { createInMemoryM3Repositories } from './in-memory-m3-repository';
+import { createInMemoryM4Repositories } from './in-memory-m4-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -21,6 +22,7 @@ import {
   type MembershipStatus,
   type RegisterUserInput,
   type RegisterUserResult,
+  type SecurityAuditLogRecord,
   type UserAuthState,
   type UserRecord,
   type WorkspaceMembership,
@@ -47,6 +49,8 @@ interface StoredMembership {
 }
 
 interface MutableUser extends UserRecord {
+  passwordHash: string;
+  displayName: string;
   tokenVersion: number;
 }
 
@@ -80,6 +84,8 @@ export interface InMemoryM1Repositories extends M1Repositories {
   setAccountArchived(accountId: string, isArchived: boolean): void;
   /** Test helper: archives or unarchives a credit card. */
   setCardArchived(cardId: string, isArchived: boolean): void;
+  /** Test helper: returns recorded security audit log entries. */
+  getSecurityAuditLogs(userId?: string): readonly SecurityAuditLogRecord[];
 }
 
 /**
@@ -130,13 +136,20 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
   };
   const m2 = createInMemoryM2Repositories(sharedState);
   const m3 = createInMemoryM3Repositories(sharedState);
+  const m4 = createInMemoryM4Repositories({
+    usersById,
+    workspacesById,
+    membershipsByKey,
+  });
 
   return {
     cards: m2.cards,
     forecast: m2.forecast,
     buckets: m3.buckets,
     goals: m3.goals,
+    profile: m4.profile,
     setCardArchived: m2.setCardArchived,
+    getSecurityAuditLogs: m4.getSecurityAuditLogs,
     createWorkspace(input) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();

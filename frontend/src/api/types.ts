@@ -637,3 +637,90 @@ export interface DeleteGoalResponse {
   id: string;
   is_active: false;
 }
+
+// ============================================================================
+// WAVE 2: PROFILE, USER PREFERENCES, PASSWORD/LOGOUT & YIELD SIMULATOR
+// ============================================================================
+
+export type AppLocale = 'pt-BR' | 'en-US';
+
+export type HomeModuleId =
+  | 'wealth_hero'
+  | 'accounts_assets'
+  | 'cards_summary'
+  | 'long_term_planning'
+  | 'yield_simulator'
+  | 'recent_activity';
+
+export interface HomeModuleConfig {
+  module_id: HomeModuleId;
+  visible: boolean;
+  order: number;
+}
+
+export interface UserPreferences {
+  locale: AppLocale;
+  hide_values: boolean;
+  home_modules: HomeModuleConfig[];
+}
+
+export interface UserPreferencesResponse extends UserPreferences {
+  updated_at: string | null;
+}
+
+export interface GetMeResponse {
+  user: AuthUser;
+  workspaces: Workspace[];
+  preferences: UserPreferences;
+}
+
+export interface UpdateMeRequest {
+  display_name: string;
+}
+
+export interface UpdateMeResponse {
+  user: AuthUser;
+}
+
+export interface UpdatePreferencesRequest {
+  locale?: AppLocale;
+  hide_values?: boolean;
+  home_modules?: HomeModuleConfig[];
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+}
+
+export interface LogoutResponse {
+  logged_out: true;
+}
+
+export interface SimulateYieldRequest {
+  initial_balance_cents: number;
+  monthly_contribution_cents: number;
+  years: number;
+  annual_rate_bps: number;
+}
+
+export interface YearlyYieldPoint {
+  year: number;
+  contributed_cents: number;
+  yield_cents: number;
+  ending_balance_cents: number;
+}
+
+export interface SimulateYieldResponse {
+  initial_balance_cents: number;
+  total_contributed_cents: number;
+  total_yield_cents: number;
+  final_balance_cents: number;
+  yearly_series: YearlyYieldPoint[];
+}

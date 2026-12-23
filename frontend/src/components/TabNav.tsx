@@ -1,46 +1,20 @@
 import { BookOpenCheck, CreditCard, LayoutDashboard, PieChart, TrendingUp } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 
 export type AppTab = 'overview' | 'cards' | 'forecast' | 'ledger' | 'buckets';
 
-interface TabItem {
+export interface NavTabDefinition {
   id: AppTab;
-  label: string;
-  shortLabel: string;
   icon: ComponentType<{ className?: string }>;
 }
 
-const TABS: readonly TabItem[] = [
-  {
-    id: 'overview',
-    label: 'HQ Overview',
-    shortLabel: 'Overview',
-    icon: LayoutDashboard,
-  },
-  {
-    id: 'cards',
-    label: 'Credit Cards & Parcelas',
-    shortLabel: 'Cards',
-    icon: CreditCard,
-  },
-  {
-    id: 'forecast',
-    label: 'Cash-Flow Forecast',
-    shortLabel: 'Forecast',
-    icon: TrendingUp,
-  },
-  {
-    id: 'ledger',
-    label: 'Accounts & Ledger',
-    shortLabel: 'Ledger',
-    icon: BookOpenCheck,
-  },
-  {
-    id: 'buckets',
-    label: 'Buckets & Goals',
-    shortLabel: 'Buckets',
-    icon: PieChart,
-  },
+export const NAV_TABS: readonly NavTabDefinition[] = [
+  { id: 'overview', icon: LayoutDashboard },
+  { id: 'cards', icon: CreditCard },
+  { id: 'forecast', icon: TrendingUp },
+  { id: 'ledger', icon: BookOpenCheck },
+  { id: 'buckets', icon: PieChart },
 ];
 
 export function TabNav({
@@ -50,13 +24,30 @@ export function TabNav({
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
 }) {
+  const { t } = useI18n();
+
+  const labelFor = (id: AppTab): string => {
+    switch (id) {
+      case 'overview':
+        return t.navigation.overviewShort;
+      case 'cards':
+        return t.navigation.cardsShort;
+      case 'forecast':
+        return t.navigation.forecastShort;
+      case 'ledger':
+        return t.navigation.ledgerShort;
+      case 'buckets':
+        return t.navigation.bucketsShort;
+    }
+  };
+
   return (
     <nav
-      aria-label="Primary banking navigation"
-      className="border-b border-slate-800/80 bg-[#0d1424]/80"
+      aria-label={t.navigation.ariaLabel}
+      className="border-b border-[#E2E8F0] bg-white lg:hidden"
     >
-      <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6">
-        {TABS.map((tab) => {
+      <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4">
+        {NAV_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
@@ -65,17 +56,14 @@ export function TabNav({
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex shrink-0 items-center gap-2 px-4 py-3 text-xs font-medium transition-colors sm:text-sm ${
-                active
-                  ? 'text-emerald-300'
-                  : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+              className={`relative flex shrink-0 items-center gap-1.5 px-3 py-3 text-xs font-medium transition-colors ${
+                active ? 'text-[#111317]' : 'text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              <Icon className={`h-4 w-4 ${active ? 'text-emerald-400' : 'text-slate-500'}`} />
-              <span className="hidden sm:inline">{tab.label}</span>
-              <span className="sm:hidden">{tab.shortLabel}</span>
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#FF5500]' : 'text-[#94A3B8]'}`} />
+              <span>{labelFor(tab.id)}</span>
               {active ? (
-                <span className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-emerald-400" />
+                <span className="absolute right-1.5 bottom-0 left-1.5 h-0.5 rounded-full bg-[#FF5500]" />
               ) : null}
             </button>
           );

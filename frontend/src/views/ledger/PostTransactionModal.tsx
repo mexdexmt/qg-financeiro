@@ -11,8 +11,8 @@ import { Modal } from '../../components/Modal';
 import { MoneyAmount } from '../../components/MoneyAmount';
 import { MoneyInput } from '../../components/MoneyInput';
 import { usePrivacy } from '../../context/PrivacyContext';
+import { useI18n } from '../../i18n/I18nContext';
 import { getTodayIsoDate } from '../../lib/dates';
-import { formatApiError } from '../../lib/errors';
 
 interface PostTransactionModalProps {
   isOpen: boolean;
@@ -43,6 +43,8 @@ export function PostTransactionModal({
   onPosted,
 }: PostTransactionModalProps) {
   const { isPrivacyMasked } = usePrivacy();
+  const { t, formatApiError } = useI18n();
+
   const activeAccounts = useMemo(
     () => accounts.filter((a) => !a.is_archived),
     [accounts],
@@ -61,7 +63,7 @@ export function PostTransactionModal({
   const [quickCounterAccountId, setQuickCounterAccountId] = useState('');
   const [quickMemo, setQuickMemo] = useState('');
 
-  // Journal Entry state (2..50 entries)
+  // Multi-leg Journal Entry state (2..50 entries)
   const [journalRows, setJournalRows] = useState<JournalRow[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -98,7 +100,7 @@ export function PostTransactionModal({
     if (reversalTarget) {
       setMode('journal');
       setEffectiveDate(getTodayIsoDate());
-      setDescription(`Reversal: ${reversalTarget.description}`.slice(0, 255));
+      setDescription(`${t.overview.reversalBadge}: ${reversalTarget.description}`.slice(0, 255));
       setVisibility(reversalTarget.visibility);
       setJournalRows(
         reversalTarget.entries.map((entry, idx) => {
@@ -145,7 +147,14 @@ export function PostTransactionModal({
         memo: '',
       },
     ]);
-  }, [isOpen, reversalTarget, activeAccounts, assetAccounts, expenseAccounts]);
+  }, [
+    isOpen,
+    reversalTarget,
+    activeAccounts,
+    assetAccounts,
+    expenseAccounts,
+    t.overview.reversalBadge,
+  ]);
 
   const handleQuickKindChange = (nextKind: QuickKind) => {
     setQuickKind(nextKind);
@@ -164,7 +173,6 @@ export function PostTransactionModal({
     }
   };
 
-  // Derive normalized entries array from active mode
   const builtEntries: CreateTransactionEntryInput[] = useMemo(() => {
     if (mode === 'quick') {
       if (!quickPrimaryAccountId || !quickCounterAccountId || quickAmountCents <= 0) {
@@ -200,8 +208,7 @@ export function PostTransactionModal({
   ]);
 
   const touchedPrivateAccount = useMemo(
-    () =>
-      builtEntries.some((e) => accountById.get(e.account_id)?.visibility === 'PRIVATE'),
+    () => builtEntries.some((e) => accountById.get(e.account_id)?.visibility === 'PRIVATE'),
     [builtEntries, accountById],
   );
 
@@ -265,23 +272,23 @@ export function PostTransactionModal({
     setErrorMsg(null);
 
     if (!description.trim()) {
-      setErrorMsg('Transaction description is required.');
+      setErrorMsg(t.ledger.errTxDescription);
       return;
     }
     if (hasCurrencyMismatch) {
-      setErrorMsg('All entries in a single transaction must share the exact same currency.');
+      setErrorMsg(t.ledger.errTxCurrencyMismatch);
       return;
     }
     if (!allEntriesPositiveAndValid) {
-      setErrorMsg('Provide at least 2 non-zero entries with valid accounts.');
+      setErrorMsg(t.ledger.errTxEntriesValid);
       return;
     }
     if (netSumCents !== 0) {
-      setErrorMsg('Double-entry transaction must sum to exactly 0 (debits must equal credits).');
+      setErrorMsg(t.ledger.errTxUnbalanced);
       return;
     }
     if (mode === 'quick' && quickPrimaryAccountId === quickCounterAccountId) {
-      setErrorMsg('Debit and Credit accounts must be different in Quick Entry mode.');
+      setErrorMsg(t.ledger.errTxSameAccount);
       return;
     }
 
@@ -309,64 +316,66 @@ export function PostTransactionModal({
 
   const primaryLabel =
     quickKind === 'expense'
-      ? 'Expense Category (Debit +)'
+      ? t.ledger.primaryExpenseLabel
       : quickKind === 'income'
-        ? 'Destination Account (Debit +)'
-        : 'Destination Account (Debit +)';
+        ? t.ledger.primaryIncomeLabel
+        : t.ledger.primaryTransferLabel;
 
   const counterLabel =
     quickKind === 'expense'
-      ? 'Paid From Account (Credit -)'
+      ? t.ledger.counterExpenseLabel
       : quickKind === 'income'
-        ? 'Income Source Account (Credit -)'
-        : 'Source Account (Credit -)';
+        ? t.ledger.counterIncomeLabel
+        : t.ledger.counterTransferLabel;
+
+  const kindLabels: Record<QuickKind, string> = {
+    expense: t.ledger.kindExpense,
+    income: t.ledger.kindIncome,
+    transfer: t.ledger.kindTransfer,
+  };
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={reversalTarget ? 'Post Compensating Reversal' : 'Post Double-Entry Transaction'}
-      subtitle={
-        reversalTarget
-          ? 'Immutable ledger correction: entries exactly negate the original transaction.'
-          : 'Every posting requires >= 2 entries summing to exactly R$ 0,00.'
-      }
+      title={reversalTarget ? t.ledger.txModalReversalTitle : t.ledger.txModalTitle}
+      subtitle={reversalTarget ? t.ledger.txModalReversalSubtitle : t.ledger.txModalSubtitle}
       maxWidthClass="max-w-2xl"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {errorMsg ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#DC2626]"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         ) : null}
 
         {!reversalTarget ? (
-          <div className="grid grid-cols-2 rounded-xl border border-slate-800 bg-[#0b1120] p-1">
+          <div className="grid grid-cols-2 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-1">
             <button
               type="button"
               onClick={() => setMode('quick')}
               className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
                 mode === 'quick'
-                  ? 'bg-slate-800 text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#111317] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              Quick Income / Expense
+              {t.ledger.modeQuick}
             </button>
             <button
               type="button"
               onClick={() => setMode('journal')}
               className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
                 mode === 'journal'
-                  ? 'bg-slate-800 text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#111317] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#111317]'
               }`}
             >
-              Multi-Leg Double-Entry
+              {t.ledger.modeMultiLeg}
             </button>
           </div>
         ) : null}
@@ -376,9 +385,9 @@ export function PostTransactionModal({
           <div className="sm:col-span-2">
             <label
               htmlFor="tx-description"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Description <span className="text-rose-400">*</span>
+              {t.ledger.descriptionLabel} <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="tx-description"
@@ -387,17 +396,17 @@ export function PostTransactionModal({
               maxLength={255}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Supermercado mensal"
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-500/70"
+              placeholder={t.ledger.descriptionPlaceholder}
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm placeholder:text-[#94A3B8]"
             />
           </div>
 
           <div>
             <label
               htmlFor="tx-date"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Effective Date
+              {t.ledger.effectiveDateLabel}
             </label>
             <input
               id="tx-date"
@@ -405,35 +414,32 @@ export function PostTransactionModal({
               required
               value={effectiveDate}
               onChange={(e) => setEffectiveDate(e.target.value)}
-              className="font-num w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input font-num w-full rounded-xl px-3 py-2.5 text-sm"
             />
           </div>
 
           <div>
             <label
               htmlFor="tx-visibility"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Visibility
+              {t.ledger.visibilityLabelTx}
             </label>
             <select
               id="tx-visibility"
               disabled={Boolean(reversalTarget) || touchedPrivateAccount}
               value={effectiveVisibility}
               onChange={(e) => setVisibility(e.target.value as Visibility)}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70 disabled:opacity-60"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm disabled:opacity-60"
             >
-              <option value="PRIVATE">PRIVATE</option>
-              <option value="SHARED">SHARED</option>
+              <option value="PRIVATE">{t.enums.visibility.PRIVATE}</option>
+              <option value="SHARED">{t.enums.visibility.SHARED}</option>
             </select>
           </div>
         </div>
 
         {touchedPrivateAccount && !reversalTarget ? (
-          <p className="text-[11px] text-slate-400">
-            Visibility locked to <strong>PRIVATE</strong> because one or more selected accounts are
-            PRIVATE.
-          </p>
+          <p className="text-[11px] text-[#64748B]">{t.ledger.visibilityLockedNote}</p>
         ) : null}
 
         {/* Mode-specific Entry Builder */}
@@ -445,13 +451,13 @@ export function PostTransactionModal({
                   key={kind}
                   type="button"
                   onClick={() => handleQuickKindChange(kind)}
-                  className={`rounded-lg border py-2 text-xs font-semibold capitalize transition-colors ${
+                  className={`rounded-xl border py-2 text-xs font-semibold transition-colors ${
                     quickKind === kind
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                      : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                      ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                      : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#111317]'
                   }`}
                 >
-                  {kind}
+                  {kindLabels[kind]}
                 </button>
               ))}
             </div>
@@ -460,7 +466,7 @@ export function PostTransactionModal({
               <div>
                 <label
                   htmlFor="tx-quick-primary"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                  className="mb-1.5 block text-xs font-medium text-[#475569]"
                 >
                   {primaryLabel}
                 </label>
@@ -468,11 +474,11 @@ export function PostTransactionModal({
                   id="tx-quick-primary"
                   value={quickPrimaryAccountId}
                   onChange={(e) => setQuickPrimaryAccountId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+                  className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
                 >
                   {activeAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      [{a.type}] {a.name} ({a.currency} · {a.visibility})
+                      {a.name} ({t.enums.accountType[a.type]} · {a.currency})
                     </option>
                   ))}
                 </select>
@@ -481,7 +487,7 @@ export function PostTransactionModal({
               <div>
                 <label
                   htmlFor="tx-quick-counter"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                  className="mb-1.5 block text-xs font-medium text-[#475569]"
                 >
                   {counterLabel}
                 </label>
@@ -489,11 +495,11 @@ export function PostTransactionModal({
                   id="tx-quick-counter"
                   value={quickCounterAccountId}
                   onChange={(e) => setQuickCounterAccountId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+                  className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
                 >
                   {activeAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      [{a.type}] {a.name} ({a.currency} · {a.visibility})
+                      {a.name} ({t.enums.accountType[a.type]} · {a.currency})
                     </option>
                   ))}
                 </select>
@@ -503,7 +509,7 @@ export function PostTransactionModal({
             <div className="grid gap-4 sm:grid-cols-2">
               <MoneyInput
                 id="tx-quick-amount"
-                label="Amount"
+                label={t.ledger.amountLabel}
                 valueCents={quickAmountCents}
                 onChangeCents={setQuickAmountCents}
                 currency={currency}
@@ -513,9 +519,9 @@ export function PostTransactionModal({
               <div>
                 <label
                   htmlFor="tx-quick-memo"
-                  className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+                  className="mb-1.5 block text-xs font-medium text-[#475569]"
                 >
-                  Entry Memo (Optional)
+                  {t.ledger.memoLabel}
                 </label>
                 <input
                   id="tx-quick-memo"
@@ -523,8 +529,8 @@ export function PostTransactionModal({
                   maxLength={255}
                   value={quickMemo}
                   onChange={(e) => setQuickMemo(e.target.value)}
-                  placeholder="Pix / Bank transfer"
-                  className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-500/70"
+                  placeholder={t.ledger.memoPlaceholder}
+                  className="qg-input w-full rounded-xl px-3 py-2.5 text-sm placeholder:text-[#94A3B8]"
                 />
               </div>
             </div>
@@ -532,18 +538,18 @@ export function PostTransactionModal({
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Journal Entries ({journalRows.length}/50)
+              <span className="text-xs font-semibold text-[#475569]">
+                {t.ledger.journalEntriesLabel(journalRows.length)}
               </span>
               {!reversalTarget ? (
                 <button
                   type="button"
                   onClick={addJournalRow}
                   disabled={journalRows.length >= 50}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0b1120] px-2.5 py-1 text-xs font-medium text-emerald-300 hover:border-emerald-500/50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#FFD8BF] bg-[#FFF0E6] px-2.5 py-1 text-xs font-semibold text-[#D9480F] hover:bg-[#FFE3D1] disabled:opacity-50"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Add Entry</span>
+                  <span>{t.ledger.addEntryCta}</span>
                 </button>
               ) : null}
             </div>
@@ -552,11 +558,11 @@ export function PostTransactionModal({
               {journalRows.map((row, idx) => (
                 <div
                   key={row.rowKey}
-                  className="bank-well grid items-end gap-2.5 rounded-xl p-3 sm:grid-cols-12"
+                  className="qg-well grid items-end gap-2.5 rounded-xl p-3 sm:grid-cols-12"
                 >
                   <div className="sm:col-span-5">
-                    <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                      Account #{idx + 1}
+                    <label className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                      {t.ledger.accountNumberLabel(idx + 1)}
                     </label>
                     <select
                       disabled={Boolean(reversalTarget)}
@@ -568,19 +574,19 @@ export function PostTransactionModal({
                           ),
                         )
                       }
-                      className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-2 text-xs text-slate-100 outline-none focus:border-emerald-500/70 disabled:opacity-60"
+                      className="qg-input w-full rounded-xl px-2.5 py-2 text-xs disabled:opacity-60"
                     >
                       {activeAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
-                          [{a.type}] {a.name} ({a.currency})
+                          {a.name} ({a.currency})
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                      Side
+                    <label className="mb-1 block text-[11px] font-medium text-[#64748B]">
+                      {t.ledger.sideLabel}
                     </label>
                     <select
                       disabled={Boolean(reversalTarget)}
@@ -594,17 +600,17 @@ export function PostTransactionModal({
                           ),
                         )
                       }
-                      className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-2 py-2 text-xs font-semibold text-slate-100 outline-none focus:border-emerald-500/70 disabled:opacity-60"
+                      className="qg-input w-full rounded-xl px-2 py-2 text-xs font-semibold disabled:opacity-60"
                     >
-                      <option value="DEBIT">DR (+)</option>
-                      <option value="CREDIT">CR (-)</option>
+                      <option value="DEBIT">{t.ledger.debitOption}</option>
+                      <option value="CREDIT">{t.ledger.creditOption}</option>
                     </select>
                   </div>
 
                   <div className="sm:col-span-4">
                     <MoneyInput
                       id={`journal-amt-${row.rowKey}`}
-                      label="Amount"
+                      label={t.ledger.amountLabel}
                       valueCents={row.amount_cents}
                       onChangeCents={(cents) =>
                         setJournalRows((prev) =>
@@ -624,8 +630,8 @@ export function PostTransactionModal({
                       <button
                         type="button"
                         onClick={() => removeJournalRow(row.rowKey)}
-                        aria-label="Remove entry row"
-                        className="mb-1 rounded-lg p-2 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
+                        aria-label={t.ledger.removeEntryAria}
+                        className="mb-1 rounded-lg p-2 text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -637,58 +643,59 @@ export function PostTransactionModal({
           </div>
         )}
 
-        {/* Live Double-Entry Zero-Sum Bar */}
+        {/* Live Zero-Sum Balance Bar (Zero Green!) */}
         <div
           className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs ${
             isBalanced
-              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-              : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+              ? 'border-[#FFD8BF] bg-[#FFF0E6] text-[#9A3412]'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
           }`}
         >
           <div className="flex items-center gap-2">
             {isBalanced ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <CheckCircle2 className="h-4 w-4 text-[#D9480F]" />
             ) : (
-              <Scale className="h-4 w-4 text-amber-400" />
+              <Scale className="h-4 w-4 text-amber-600" />
             )}
             <span className="font-semibold">
               {hasCurrencyMismatch
-                ? 'Currency mismatch across entries'
+                ? t.ledger.currencyMismatchWarn
                 : isBalanced
-                  ? 'Double-Entry Balanced (SUM = 0)'
+                  ? t.ledger.balancedLabel
                   : builtEntries.length < 2
-                    ? 'Enter non-zero amounts across >= 2 accounts'
-                    : 'Imbalanced Entries'}
+                    ? t.ledger.enterAtLeastTwoLabel
+                    : t.ledger.imbalancedLabel}
             </span>
           </div>
           <div className="font-num font-semibold">
-            Net Sum: <MoneyAmount cents={netSumCents} currency={currency} showSign />
+            {t.ledger.netDifferenceLabel}{' '}
+            <MoneyAmount cents={netSumCents} currency={currency} showSign />
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-4">
-          <span className="font-num truncate text-[10px] text-slate-500">
-            Idempotency-Key: {idempotencyKey.slice(0, 8)}...
+        <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+          <span className="font-num truncate text-[10px] text-[#94A3B8]">
+            {t.common.idempotencyRef}: {idempotencyKey.slice(0, 8)}...
           </span>
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC]"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={submitting || !isBalanced}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-4 py-2 text-xs font-semibold text-white hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span>
                 {submitting
-                  ? 'Posting...'
+                  ? t.ledger.postingTxCta
                   : reversalTarget
-                    ? 'Post Reversal'
-                    : 'Post Transaction'}
+                    ? t.ledger.postReversalCta
+                    : t.ledger.postTxCta}
               </span>
             </button>
           </div>

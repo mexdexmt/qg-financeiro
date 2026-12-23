@@ -1,18 +1,3 @@
-const MONTH_SHORT_EN = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
-
 export function getTodayIsoDate(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -23,29 +8,6 @@ export function getTodayIsoDate(): string {
 
 export function getCurrentYearMonth(): string {
   return getTodayIsoDate().slice(0, 7);
-}
-
-export function formatYearMonthLabel(ym: string): string {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(ym);
-  if (!match) {
-    return ym;
-  }
-  const year = match[1];
-  const monthIdx = Number.parseInt(match[2] ?? '1', 10) - 1;
-  const label = MONTH_SHORT_EN[monthIdx] ?? match[2];
-  return `${label} ${year}`;
-}
-
-export function formatIsoDateShort(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
-  if (!match) {
-    return isoDate;
-  }
-  const year = match[1];
-  const monthIdx = Number.parseInt(match[2] ?? '1', 10) - 1;
-  const day = match[3];
-  const label = MONTH_SHORT_EN[monthIdx] ?? match[2];
-  return `${day} ${label} ${year}`;
 }
 
 function daysInMonth(year: number, month: number): number {

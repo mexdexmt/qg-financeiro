@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // ============================================================================
-// Pure Domain Contract Types (mirrors docs/specs/01, 02 & 03)
+// Pure Domain Contract Types (mirrors docs/specs/01, 02, 03 & 04)
 // ============================================================================
 
 export type Cents = number;
@@ -271,6 +271,55 @@ export interface BucketsAndGoalsModule {
   computeGoalProjection(input: GoalProjectionInput): GoalProjectionResult;
 }
 
+export type SimulatorErrorCode =
+  | 'INVALID_INTEGER_CENTS'
+  | 'INVALID_INITIAL_BALANCE'
+  | 'INVALID_MONTHLY_CONTRIBUTION'
+  | 'INVALID_YEARS'
+  | 'INVALID_ANNUAL_RATE_BPS'
+  | 'PROJECTION_OVERFLOW';
+
+export interface SimulatorErrorInstance extends Error {
+  readonly code: SimulatorErrorCode;
+}
+
+export interface SimulatorErrorConstructor {
+  new (code: SimulatorErrorCode, message: string): SimulatorErrorInstance;
+  readonly prototype: SimulatorErrorInstance;
+}
+
+export interface CompoundYieldInput {
+  initialBalanceCents: Cents;
+  monthlyContributionCents: Cents;
+  years: number;
+  annualRateBps: BasisPoints;
+}
+
+export interface YearlyYieldPoint {
+  year: number;
+  contributedCents: Cents;
+  yieldCents: Cents;
+  endingBalanceCents: Cents;
+}
+
+export interface CompoundYieldResult {
+  initialBalanceCents: Cents;
+  totalContributedCents: Cents;
+  totalYieldCents: Cents;
+  finalBalanceCents: Cents;
+  yearlySeries: YearlyYieldPoint[];
+}
+
+export interface SimulatorModule {
+  readonly MIN_SIMULATOR_YEARS: 1;
+  readonly MAX_SIMULATOR_YEARS: 50;
+  readonly MAX_ANNUAL_RATE_BPS: 10_000;
+  readonly MAX_INITIAL_BALANCE_CENTS: 10_000_000_000_000;
+  readonly MAX_MONTHLY_CONTRIBUTION_CENTS: 10_000_000_000;
+  readonly SimulatorError: SimulatorErrorConstructor;
+  simulateCompoundYield(input: CompoundYieldInput): CompoundYieldResult;
+}
+
 // ============================================================================
 // Typed Runtime Domain Loader (TDD Red-Phase safe for `tsc --noEmit`)
 // ============================================================================
@@ -278,6 +327,7 @@ export interface BucketsAndGoalsModule {
 const SPEC_01_REFERENCE = 'docs/specs/01-foundation-and-ledger-spec.md';
 const SPEC_02_REFERENCE = 'docs/specs/02-cards-installments-and-forecast-spec.md';
 const SPEC_03_REFERENCE = 'docs/specs/03-allocation-buckets-and-goals-spec.md';
+const SPEC_04_REFERENCE = 'docs/specs/04-profile-preferences-and-simulator-spec.md';
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 function loadDomainExports(
@@ -341,25 +391,39 @@ function requireConstructorExport<T>(
   return value as T;
 }
 
+function requireConstantExport<T>(
+  exportsRecord: Record<string, unknown>,
+  exportName: string,
+  relativePath: string,
+  specReference: string,
+): T {
+  if (!(exportName in exportsRecord)) {
+    throw new Error(
+      `TDD RED: Export constant '${exportName}' from ${relativePath} according to ${specReference}`,
+    );
+  }
+  return exportsRecord[exportName] as T;
+}
+
 export function loadMoneyModule(): MoneyModule {
   const { relativePath, exportsRecord } = loadDomainExports('money', SPEC_01_REFERENCE);
 
   return {
     get BASIS_POINTS_TOTAL(): 10_000 {
-      if (!('BASIS_POINTS_TOTAL' in exportsRecord)) {
-        throw new Error(
-          `TDD RED: Export constant 'BASIS_POINTS_TOTAL' from ${relativePath} according to ${SPEC_01_REFERENCE}`,
-        );
-      }
-      return exportsRecord['BASIS_POINTS_TOTAL'] as 10_000;
+      return requireConstantExport<10_000>(
+        exportsRecord,
+        'BASIS_POINTS_TOTAL',
+        relativePath,
+        SPEC_01_REFERENCE,
+      );
     },
     get MAX_INSTALLMENT_COUNT(): 120 {
-      if (!('MAX_INSTALLMENT_COUNT' in exportsRecord)) {
-        throw new Error(
-          `TDD RED: Export constant 'MAX_INSTALLMENT_COUNT' from ${relativePath} according to ${SPEC_02_REFERENCE}`,
-        );
-      }
-      return exportsRecord['MAX_INSTALLMENT_COUNT'] as 120;
+      return requireConstantExport<120>(
+        exportsRecord,
+        'MAX_INSTALLMENT_COUNT',
+        relativePath,
+        SPEC_02_REFERENCE,
+      );
     },
     get DomainMathError(): DomainMathErrorConstructor {
       return requireConstructorExport<DomainMathErrorConstructor>(
@@ -451,20 +515,20 @@ export function loadForecastModule(): ForecastModule {
 
   return {
     get MIN_FORECAST_MONTHS(): 1 {
-      if (!('MIN_FORECAST_MONTHS' in exportsRecord)) {
-        throw new Error(
-          `TDD RED: Export constant 'MIN_FORECAST_MONTHS' from ${relativePath} according to ${SPEC_02_REFERENCE}`,
-        );
-      }
-      return exportsRecord['MIN_FORECAST_MONTHS'] as 1;
+      return requireConstantExport<1>(
+        exportsRecord,
+        'MIN_FORECAST_MONTHS',
+        relativePath,
+        SPEC_02_REFERENCE,
+      );
     },
     get MAX_FORECAST_MONTHS(): 12 {
-      if (!('MAX_FORECAST_MONTHS' in exportsRecord)) {
-        throw new Error(
-          `TDD RED: Export constant 'MAX_FORECAST_MONTHS' from ${relativePath} according to ${SPEC_02_REFERENCE}`,
-        );
-      }
-      return exportsRecord['MAX_FORECAST_MONTHS'] as 12;
+      return requireConstantExport<12>(
+        exportsRecord,
+        'MAX_FORECAST_MONTHS',
+        relativePath,
+        SPEC_02_REFERENCE,
+      );
     },
     get ForecastError(): ForecastErrorConstructor {
       return requireConstructorExport<ForecastErrorConstructor>(
@@ -491,12 +555,12 @@ export function loadBucketsAndGoalsModule(): BucketsAndGoalsModule {
 
   return {
     get MAX_ALLOCATION_BUCKETS(): 20 {
-      if (!('MAX_ALLOCATION_BUCKETS' in exportsRecord)) {
-        throw new Error(
-          `TDD RED: Export constant 'MAX_ALLOCATION_BUCKETS' from ${relativePath} according to ${SPEC_03_REFERENCE}`,
-        );
-      }
-      return exportsRecord['MAX_ALLOCATION_BUCKETS'] as 20;
+      return requireConstantExport<20>(
+        exportsRecord,
+        'MAX_ALLOCATION_BUCKETS',
+        relativePath,
+        SPEC_03_REFERENCE,
+      );
     },
     get BucketsGoalsError(): BucketsGoalsErrorConstructor {
       return requireConstructorExport<BucketsGoalsErrorConstructor>(
@@ -521,6 +585,70 @@ export function loadBucketsAndGoalsModule(): BucketsAndGoalsModule {
         'computeGoalProjection',
         relativePath,
         SPEC_03_REFERENCE,
+      );
+      return fn(input);
+    },
+  };
+}
+
+export function loadSimulatorModule(): SimulatorModule {
+  const { relativePath, exportsRecord } = loadDomainExports('simulator', SPEC_04_REFERENCE);
+
+  return {
+    get MIN_SIMULATOR_YEARS(): 1 {
+      return requireConstantExport<1>(
+        exportsRecord,
+        'MIN_SIMULATOR_YEARS',
+        relativePath,
+        SPEC_04_REFERENCE,
+      );
+    },
+    get MAX_SIMULATOR_YEARS(): 50 {
+      return requireConstantExport<50>(
+        exportsRecord,
+        'MAX_SIMULATOR_YEARS',
+        relativePath,
+        SPEC_04_REFERENCE,
+      );
+    },
+    get MAX_ANNUAL_RATE_BPS(): 10_000 {
+      return requireConstantExport<10_000>(
+        exportsRecord,
+        'MAX_ANNUAL_RATE_BPS',
+        relativePath,
+        SPEC_04_REFERENCE,
+      );
+    },
+    get MAX_INITIAL_BALANCE_CENTS(): 10_000_000_000_000 {
+      return requireConstantExport<10_000_000_000_000>(
+        exportsRecord,
+        'MAX_INITIAL_BALANCE_CENTS',
+        relativePath,
+        SPEC_04_REFERENCE,
+      );
+    },
+    get MAX_MONTHLY_CONTRIBUTION_CENTS(): 10_000_000_000 {
+      return requireConstantExport<10_000_000_000>(
+        exportsRecord,
+        'MAX_MONTHLY_CONTRIBUTION_CENTS',
+        relativePath,
+        SPEC_04_REFERENCE,
+      );
+    },
+    get SimulatorError(): SimulatorErrorConstructor {
+      return requireConstructorExport<SimulatorErrorConstructor>(
+        exportsRecord,
+        'SimulatorError',
+        relativePath,
+        SPEC_04_REFERENCE,
+      );
+    },
+    simulateCompoundYield(input: CompoundYieldInput): CompoundYieldResult {
+      const fn = requireFunctionExport<SimulatorModule['simulateCompoundYield']>(
+        exportsRecord,
+        'simulateCompoundYield',
+        relativePath,
+        SPEC_04_REFERENCE,
       );
       return fn(input);
     },
@@ -641,4 +769,32 @@ export function expectBucketsGoalsError(
   expect(bgError.message.trim().length).toBeGreaterThan(0);
 
   return bgError;
+}
+
+export function expectSimulatorError(
+  fn: () => unknown,
+  expectedCode: SimulatorErrorCode,
+  SimulatorErrorCtor: SimulatorErrorConstructor,
+): SimulatorErrorInstance {
+  let didThrow = false;
+  let caught: unknown;
+
+  try {
+    fn();
+  } catch (err: unknown) {
+    didThrow = true;
+    caught = err;
+  }
+
+  expect(didThrow).toBe(true);
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught).toBeInstanceOf(SimulatorErrorCtor);
+
+  const simError = caught as SimulatorErrorInstance;
+  expect(simError.name).toBe('SimulatorError');
+  expect(simError.code).toBe(expectedCode);
+  expect(typeof simError.message).toBe('string');
+  expect(simError.message.trim().length).toBeGreaterThan(0);
+
+  return simError;
 }

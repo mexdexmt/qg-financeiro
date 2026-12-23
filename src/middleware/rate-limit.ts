@@ -11,6 +11,7 @@ export interface RateLimitSettings {
   readonly register: RateLimitRule;
   readonly loginIp: RateLimitRule;
   readonly loginEmail: RateLimitRule;
+  readonly passwordChange: RateLimitRule;
   readonly preAuthIp: RateLimitRule;
   readonly api: RateLimitRule;
 }
@@ -19,6 +20,7 @@ export interface RateLimitOverrides {
   readonly register?: Partial<RateLimitRule>;
   readonly loginIp?: Partial<RateLimitRule>;
   readonly loginEmail?: Partial<RateLimitRule>;
+  readonly passwordChange?: Partial<RateLimitRule>;
   readonly preAuthIp?: Partial<RateLimitRule>;
   readonly api?: Partial<RateLimitRule>;
 }
@@ -27,6 +29,7 @@ export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   register: { maxRequests: 5, windowMs: 15 * 60 * 1_000 },
   loginIp: { maxRequests: 10, windowMs: 15 * 60 * 1_000 },
   loginEmail: { maxRequests: 10, windowMs: 15 * 60 * 1_000 },
+  passwordChange: { maxRequests: 5, windowMs: 15 * 60 * 1_000 },
   preAuthIp: { maxRequests: 240, windowMs: 60 * 1_000 },
   api: { maxRequests: 120, windowMs: 60 * 1_000 },
 };
@@ -36,6 +39,7 @@ export function resolveRateLimitSettings(overrides?: RateLimitOverrides): RateLi
     register: { ...DEFAULT_RATE_LIMITS.register, ...overrides?.register },
     loginIp: { ...DEFAULT_RATE_LIMITS.loginIp, ...overrides?.loginIp },
     loginEmail: { ...DEFAULT_RATE_LIMITS.loginEmail, ...overrides?.loginEmail },
+    passwordChange: { ...DEFAULT_RATE_LIMITS.passwordChange, ...overrides?.passwordChange },
     preAuthIp: { ...DEFAULT_RATE_LIMITS.preAuthIp, ...overrides?.preAuthIp },
     api: { ...DEFAULT_RATE_LIMITS.api, ...overrides?.api },
   };

@@ -6,18 +6,9 @@ import { Modal } from '../../components/Modal';
 import { MoneyAmount } from '../../components/MoneyAmount';
 import { MoneyInput } from '../../components/MoneyInput';
 import { usePrivacy } from '../../context/PrivacyContext';
-import {
-  formatIsoDateShort,
-  formatYearMonthLabel,
-  getTodayIsoDate,
-  previewFirstBillingCycle,
-} from '../../lib/dates';
-import { formatApiError } from '../../lib/errors';
-import {
-  MAX_INSTALLMENT_COUNT,
-  formatCents,
-  previewInstallmentSplit,
-} from '../../lib/money';
+import { useI18n } from '../../i18n/I18nContext';
+import { getTodayIsoDate, previewFirstBillingCycle } from '../../lib/dates';
+import { MAX_INSTALLMENT_COUNT, previewInstallmentSplit } from '../../lib/money';
 
 interface NewPurchaseModalProps {
   isOpen: boolean;
@@ -39,6 +30,8 @@ export function NewPurchaseModal({
   onPurchased,
 }: NewPurchaseModalProps) {
   const { isPrivacyMasked } = usePrivacy();
+  const { t, formatCurrency, formatDate, formatMonthLabel, formatApiError } = useI18n();
+
   const [cardId, setCardId] = useState('');
   const [description, setDescription] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(getTodayIsoDate());
@@ -114,25 +107,23 @@ export function NewPurchaseModal({
     setErrorMsg(null);
 
     if (!selectedCard) {
-      setErrorMsg('Please select a credit card.');
+      setErrorMsg(t.cards.errSelectCard);
       return;
     }
     if (!description.trim()) {
-      setErrorMsg('Purchase description is required.');
+      setErrorMsg(t.cards.errDescription);
       return;
     }
     if (totalCents <= 0) {
-      setErrorMsg('Purchase amount must be greater than zero.');
+      setErrorMsg(t.cards.errPurchaseAmount);
       return;
     }
     if (installmentCount < 1 || installmentCount > MAX_INSTALLMENT_COUNT) {
-      setErrorMsg(`Installments must be between 1 and ${MAX_INSTALLMENT_COUNT}.`);
+      setErrorMsg(t.cards.errInstallmentsRange(MAX_INSTALLMENT_COUNT));
       return;
     }
     if (!expenseAccountId) {
-      setErrorMsg(
-        `No compatible ${selectedCard.currency} EXPENSE account found. Create one in Accounts & Ledger first.`,
-      );
+      setErrorMsg(t.cards.errNoExpenseAccount(selectedCard.currency));
       return;
     }
 
@@ -161,7 +152,6 @@ export function NewPurchaseModal({
   };
 
   const currency = selectedCard?.currency ?? 'BRL';
-
   const firstAmount = splitPreview[0] ?? 0;
   const lastAmount = splitPreview[splitPreview.length - 1] ?? 0;
   const hasPennyRemainder = splitPreview.length > 1 && firstAmount !== lastAmount;
@@ -170,17 +160,17 @@ export function NewPurchaseModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Log Credit Card Purchase"
-      subtitle="Posts a balanced double-entry accrual transaction and schedules exact cent parcelas."
+      title={t.cards.newPurchaseModalTitle}
+      subtitle={t.cards.newPurchaseModalSubtitle}
       maxWidthClass="max-w-2xl"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {errorMsg ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#DC2626]"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         ) : null}
@@ -189,9 +179,9 @@ export function NewPurchaseModal({
           <div>
             <label
               htmlFor="purchase-card"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Credit Card <span className="text-rose-400">*</span>
+              {t.cards.selectCardLabel} <span className="text-[#DC2626]">*</span>
             </label>
             <select
               id="purchase-card"
@@ -200,7 +190,7 @@ export function NewPurchaseModal({
                 setCardId(e.target.value);
                 setIdempotencyKey(generateIdempotencyKey());
               }}
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
             >
               {cards.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -209,12 +199,12 @@ export function NewPurchaseModal({
               ))}
             </select>
             {selectedCard ? (
-              <p className="mt-1 text-[11px] text-slate-400">
-                Available limit:{' '}
+              <p className="mt-1 text-[11px] text-[#64748B]">
+                {t.cards.availableLimitInline}{' '}
                 <MoneyAmount
                   cents={selectedCard.available_limit_cents}
                   currency={currency}
-                  className="font-semibold text-slate-200"
+                  className="font-semibold text-[#111317]"
                 />
               </p>
             ) : null}
@@ -223,25 +213,29 @@ export function NewPurchaseModal({
           <div>
             <label
               htmlFor="purchase-expense-account"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Expense Category Account <span className="text-rose-400">*</span>
+              {t.cards.expenseCategoryLabel} <span className="text-[#DC2626]">*</span>
             </label>
             {eligibleExpenseAccounts.length === 0 ? (
-              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                Create an active {selectedCard?.visibility === 'SHARED' ? 'SHARED ' : ''}
-                {currency} EXPENSE account in Accounts &amp; Ledger first.
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {t.cards.noExpenseAccountHint(
+                  selectedCard?.visibility === 'SHARED'
+                    ? `${t.enums.visibility.SHARED} `
+                    : '',
+                  currency,
+                )}
               </div>
             ) : (
               <select
                 id="purchase-expense-account"
                 value={expenseAccountId}
                 onChange={(e) => setExpenseAccountId(e.target.value)}
-                className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+                className="qg-input w-full rounded-xl px-3 py-2.5 text-sm"
               >
                 {eligibleExpenseAccounts.map((acct) => (
                   <option key={acct.id} value={acct.id}>
-                    {acct.name} ({acct.visibility})
+                    {acct.name} ({t.enums.visibility[acct.visibility]})
                   </option>
                 ))}
               </select>
@@ -253,9 +247,9 @@ export function NewPurchaseModal({
           <div className="sm:col-span-2">
             <label
               htmlFor="purchase-description"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Merchant / Description <span className="text-rose-400">*</span>
+              {t.cards.descriptionLabel} <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="purchase-description"
@@ -264,17 +258,17 @@ export function NewPurchaseModal({
               maxLength={255}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Notebook Workstation"
-              className="w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-emerald-500/70"
+              placeholder={t.cards.descriptionPlaceholder}
+              className="qg-input w-full rounded-xl px-3 py-2.5 text-sm placeholder:text-[#94A3B8]"
             />
           </div>
 
           <div>
             <label
               htmlFor="purchase-date"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Purchase Date <span className="text-rose-400">*</span>
+              {t.cards.purchaseDateLabel} <span className="text-[#DC2626]">*</span>
             </label>
             <input
               id="purchase-date"
@@ -282,7 +276,7 @@ export function NewPurchaseModal({
               required
               value={purchaseDate}
               onChange={(e) => setPurchaseDate(e.target.value)}
-              className="font-num w-full rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500/70"
+              className="qg-input font-num w-full rounded-xl px-3 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -290,7 +284,7 @@ export function NewPurchaseModal({
         <div className="grid gap-4 sm:grid-cols-2">
           <MoneyInput
             id="purchase-total"
-            label="Total Purchase Amount"
+            label={t.cards.totalPurchaseLabel}
             valueCents={totalCents}
             onChangeCents={setTotalCents}
             currency={currency}
@@ -300,9 +294,9 @@ export function NewPurchaseModal({
           <div>
             <label
               htmlFor="purchase-installments"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block text-xs font-medium text-[#475569]"
             >
-              Installments (Parcelas: 1–120)
+              {t.cards.installmentsLabel}
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -317,7 +311,7 @@ export function NewPurchaseModal({
                     setInstallmentCount(Math.max(1, Math.min(MAX_INSTALLMENT_COUNT, val)));
                   }
                 }}
-                className="font-num w-24 rounded-lg border border-slate-700/80 bg-[#0b1120] px-3 py-2.5 text-sm font-semibold text-slate-100 outline-none focus:border-emerald-500/70"
+                className="qg-input font-num w-20 rounded-xl px-3 py-2.5 text-sm font-semibold"
               />
               <div className="flex flex-wrap gap-1">
                 {INSTALLMENT_PRESETS.map((n) => (
@@ -325,10 +319,10 @@ export function NewPurchaseModal({
                     key={n}
                     type="button"
                     onClick={() => setInstallmentCount(n)}
-                    className={`font-num rounded-md border px-2 py-1 text-xs font-medium transition-colors ${
+                    className={`font-num rounded-lg border px-2 py-1 text-xs font-semibold transition-colors ${
                       installmentCount === n
-                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                        ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                        : 'border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#111317]'
                     }`}
                   >
                     {n}x
@@ -339,23 +333,23 @@ export function NewPurchaseModal({
           </div>
         </div>
 
-        {/* Live R$ total / N Installment Preview */}
-        <div className="bank-well space-y-2.5 rounded-xl p-4">
+        {/* Live Installment Preview */}
+        <div className="qg-well space-y-2.5 rounded-xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Live Parcelas Preview</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111317]">
+              <Sparkles className="h-3.5 w-3.5 text-[#FF5500]" />
+              <span>{t.cards.livePreviewTitle}</span>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span>Cent remainder:</span>
+            <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
+              <span>{t.cards.remainderLabel}</span>
               <select
-                aria-label="Remainder strategy"
+                aria-label={t.cards.remainderLabel}
                 value={remainderStrategy}
                 onChange={(e) => setRemainderStrategy(e.target.value as RemainderStrategy)}
-                className="rounded border border-slate-700 bg-[#0b1120] px-2 py-0.5 text-[11px] text-slate-200 outline-none"
+                className="rounded-lg border border-[#E2E8F0] bg-white px-2 py-0.5 text-[11px] text-[#111317] outline-none"
               >
-                <option value="FIRST">First installments</option>
-                <option value="LAST">Last installments</option>
+                <option value="FIRST">{t.cards.remainderFirst}</option>
+                <option value="LAST">{t.cards.remainderLast}</option>
               </select>
             </div>
           </div>
@@ -363,18 +357,20 @@ export function NewPurchaseModal({
           {totalCents > 0 && splitPreview.length > 0 ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm font-semibold text-emerald-300">
-                  <span className="font-num">{installmentCount}x</span> of{' '}
+                <p className="text-sm font-semibold text-[#D9480F]">
+                  <span className="font-num">{t.cards.installmentsOf(installmentCount)}</span>{' '}
                   <MoneyAmount cents={firstAmount} currency={currency} />
                   {hasPennyRemainder ? (
-                    <span className="ml-1.5 text-xs font-normal text-slate-400">
-                      (exact split: {formatCents(firstAmount, currency, { masked: isPrivacyMasked })} /{' '}
-                      {formatCents(lastAmount, currency, { masked: isPrivacyMasked })})
+                    <span className="ml-1.5 text-xs font-normal text-[#64748B]">
+                      {t.cards.exactSplitNote(
+                        formatCurrency(firstAmount, currency, { masked: isPrivacyMasked }),
+                        formatCurrency(lastAmount, currency, { masked: isPrivacyMasked }),
+                      )}
                     </span>
                   ) : null}
                 </p>
-                <span className="font-num text-xs text-slate-400">
-                  Total: <MoneyAmount cents={totalCents} currency={currency} />
+                <span className="font-num text-xs text-[#64748B]">
+                  {t.cards.totalLabel}: <MoneyAmount cents={totalCents} currency={currency} />
                 </span>
               </div>
 
@@ -383,7 +379,7 @@ export function NewPurchaseModal({
                   {splitPreview.map((amt, idx) => (
                     <span
                       key={idx}
-                      className="font-num rounded-md border border-slate-800 bg-[#0b1120] px-2 py-1 text-[11px] text-slate-300"
+                      className="font-num rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] text-[#475569]"
                     >
                       {idx + 1}/{splitPreview.length}:{' '}
                       <MoneyAmount cents={amt} currency={currency} />
@@ -393,75 +389,63 @@ export function NewPurchaseModal({
               ) : null}
 
               {cyclePreview ? (
-                <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2 text-[11px] text-slate-400">
-                  <Calendar className="h-3.5 w-3.5 text-sky-400" />
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-2 text-[11px] text-[#64748B]">
+                  <Calendar className="h-3.5 w-3.5 text-[#FF5500]" />
                   <span>
-                    1st installment bills on{' '}
-                    <strong className="text-slate-200">
-                      {formatYearMonthLabel(cyclePreview.statementMonth)}
-                    </strong>{' '}
-                    (due{' '}
-                    <span className="font-num text-slate-200">
-                      {formatIsoDateShort(cyclePreview.dueDate)}
-                    </span>
-                    )
+                    {t.cards.firstInstallmentInfo(
+                      formatMonthLabel(cyclePreview.statementMonth),
+                      formatDate(cyclePreview.dueDate),
+                    )}
                   </span>
                   {cyclePreview.rolledToNextCycle ? (
-                    <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-medium text-teal-300">
-                      Melhor dia · next billing cycle
+                    <span className="rounded-full border border-[#FFD8BF] bg-[#FFF0E6] px-2 py-0.5 text-[10px] font-semibold text-[#D9480F]">
+                      {t.cards.bestPurchaseDayBadge}
                     </span>
                   ) : null}
                 </div>
               ) : null}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">
-              Enter a purchase amount above to preview exact cent-level installment scheduling.
-            </p>
+            <p className="text-xs text-[#64748B]">{t.cards.previewEmptyHint}</p>
           )}
         </div>
 
         {/* Credit Limit Guard */}
         {isOverLimit ? (
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-            <p className="font-semibold text-amber-100">
-              Amount exceeds available credit limit
-            </p>
-            <p className="mt-0.5 text-amber-200/85">
-              This purchase will be rejected with <code className="font-num">422 CREDIT_LIMIT_EXCEEDED</code>{' '}
-              unless you explicitly authorize an over-limit charge below.
-            </p>
-            <label className="mt-2.5 flex items-center gap-2 text-xs font-medium text-amber-100">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+            <p className="font-semibold">{t.cards.overLimitTitle}</p>
+            <p className="mt-0.5 text-amber-800">{t.cards.overLimitBody}</p>
+            <label className="mt-2.5 flex items-center gap-2 text-xs font-semibold text-amber-900">
               <input
                 type="checkbox"
                 checked={allowOverLimit}
                 onChange={(e) => setAllowOverLimit(e.target.checked)}
-                className="h-4 w-4 rounded border-amber-500/50 bg-[#0b1120] accent-amber-500"
+                className="h-4 w-4 rounded accent-[#FF5500]"
               />
-              <span>Allow over-limit purchase (`allow_over_limit: true`)</span>
+              <span>{t.cards.allowOverLimitLabel}</span>
             </label>
           </div>
         ) : null}
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-4">
-          <span className="font-num truncate text-[10px] text-slate-500">
-            Idempotency-Key: {idempotencyKey.slice(0, 8)}...
+        <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+          <span className="font-num truncate text-[10px] text-[#94A3B8]">
+            {t.common.idempotencyRef}: {idempotencyKey.slice(0, 8)}...
           </span>
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC]"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={submitting || eligibleExpenseAccounts.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-4 py-2 text-xs font-semibold text-white hover:bg-[#E64D00] disabled:opacity-50"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
-              <span>{submitting ? 'Posting Purchase...' : 'Post Card Purchase'}</span>
+              <span>{submitting ? t.cards.postingPurchaseCta : t.cards.postPurchaseCta}</span>
             </button>
           </div>
         </div>

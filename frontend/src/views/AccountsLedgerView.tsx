@@ -22,7 +22,7 @@ import type {
 import { AccountTypeBadge, Badge, VisibilityBadge } from '../components/Badge';
 import { MoneyAmount } from '../components/MoneyAmount';
 import { useAuth } from '../context/AuthContext';
-import { formatApiError } from '../lib/errors';
+import { useI18n } from '../i18n/I18nContext';
 import { NewAccountModal } from './ledger/NewAccountModal';
 import { PostTransactionModal } from './ledger/PostTransactionModal';
 
@@ -34,18 +34,11 @@ const ACCOUNT_TYPE_ORDER: readonly AccountType[] = [
   'EQUITY',
 ];
 
-const ACCOUNT_TYPE_DESCRIPTIONS: Record<AccountType, string> = {
-  ASSET: 'Checking, savings, cash & liquid holdings (Debit-normal)',
-  LIABILITY: 'Credit cards, loans & obligations (Credit-normal)',
-  INCOME: 'Salary, dividends & inflows (Credit-normal)',
-  EXPENSE: 'Living expenses, bills & categories (Debit-normal)',
-  EQUITY: 'Opening balances & retained net worth (Credit-normal)',
-};
-
 const PAGE_LIMIT = 20;
 
 export function AccountsLedgerView() {
   const { activeWorkspace, canWrite } = useAuth();
+  const { t, formatDate, formatApiError } = useI18n();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [balancesByAccountId, setBalancesByAccountId] = useState<
@@ -100,14 +93,14 @@ export function AccountsLedgerView() {
     } finally {
       setLoadingAccounts(false);
     }
-  }, [activeWorkspace, visibilityFilter]);
+  }, [activeWorkspace, visibilityFilter, formatApiError]);
 
   const loadTransactions = useCallback(async () => {
     if (!activeWorkspace) {
       return;
     }
     if (fromDate && toDate && fromDate > toDate) {
-      setErrorMsg('From Date must be on or before To Date.');
+      setErrorMsg(t.ledger.errDateRange);
       return;
     }
     setLoadingLedger(true);
@@ -129,7 +122,16 @@ export function AccountsLedgerView() {
     } finally {
       setLoadingLedger(false);
     }
-  }, [activeWorkspace, accountFilterId, visibilityFilter, fromDate, toDate, offset]);
+  }, [
+    activeWorkspace,
+    accountFilterId,
+    visibilityFilter,
+    fromDate,
+    toDate,
+    offset,
+    formatApiError,
+    t.ledger.errDateRange,
+  ]);
 
   useEffect(() => {
     void loadAccountsAndBalances();
@@ -183,21 +185,18 @@ export function AccountsLedgerView() {
     <div className="space-y-6">
       {/* Header & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">
-            Accounts &amp; Ledger
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#111317]">
+            {t.ledger.title}
           </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Chart of Accounts with server-computed ledger balances and immutable double-entry
-            journal.
-          </p>
+          <p className="mt-0.5 text-xs text-[#64748B]">{t.ledger.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Filter visibility"
-            className="inline-flex rounded-lg border border-slate-700/80 bg-[#111827] p-0.5 text-xs"
+            aria-label={t.ledger.filterVisibilityAria}
+            className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-0.5 text-xs"
           >
             {(['ALL', 'PRIVATE', 'SHARED'] as const).map((vis) => (
               <button
@@ -207,13 +206,13 @@ export function AccountsLedgerView() {
                   setVisibilityFilter(vis);
                   setOffset(0);
                 }}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
                   visibilityFilter === vis
-                    ? 'bg-slate-800 text-slate-100'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white text-[#111317] shadow-xs'
+                    : 'text-[#64748B] hover:text-[#111317]'
                 }`}
               >
-                {vis}
+                {vis === 'ALL' ? t.common.all : t.enums.visibility[vis]}
               </button>
             ))}
           </div>
@@ -222,23 +221,25 @@ export function AccountsLedgerView() {
             type="button"
             onClick={() => void handleRefreshAll()}
             disabled={loadingAccounts || loadingLedger}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111827] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC] hover:text-[#111317] disabled:opacity-60"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingAccounts || loadingLedger ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 ${
+                loadingAccounts || loadingLedger ? 'animate-spin text-[#FF5500]' : ''
+              }`}
             />
-            <span>Refresh</span>
+            <span>{t.common.refresh}</span>
           </button>
 
           <button
             type="button"
             disabled={!canWrite}
             onClick={() => setShowNewAccountModal(true)}
-            title={canWrite ? 'Create a new account' : 'VIEWER role is read-only'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#151e31] px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:border-emerald-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            title={canWrite ? t.ledger.newAccountCta : t.common.readOnlyHint}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#FFD8BF] bg-white px-3.5 py-2 text-xs font-semibold text-[#D9480F] transition-colors hover:bg-[#FFF0E6] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5 text-emerald-400" />
-            <span>+ New Account</span>
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t.ledger.newAccountCta.replace(/^\+\s*/, '')}</span>
           </button>
 
           <button
@@ -248,17 +249,11 @@ export function AccountsLedgerView() {
               setReversalTarget(null);
               setShowPostTxModal(true);
             }}
-            title={
-              !canWrite
-                ? 'VIEWER role is read-only'
-                : accounts.length < 2
-                  ? 'Create at least 2 accounts first'
-                  : 'Post a balanced double-entry transaction'
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+            title={!canWrite ? t.common.readOnlyHint : t.ledger.postTransactionCta}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
-            <span>+ Post Transaction</span>
+            <span>{t.ledger.postTransactionCta.replace(/^\+\s*/, '')}</span>
           </button>
         </div>
       </div>
@@ -266,34 +261,33 @@ export function AccountsLedgerView() {
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-[#FEF2F2] px-4 py-3 text-xs text-[#DC2626]"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       ) : null}
 
-      {/* Chart of Accounts Grouped by Type */}
+      {/* Chart of Accounts Grouped by Humanized Category */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">
-          <Landmark className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-slate-100">
-            Chart of Accounts ({accounts.length})
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF0E6] text-[#FF5500]">
+            <Landmark className="h-4 w-4" />
+          </div>
+          <h2 className="font-display text-sm font-semibold text-[#111317]">
+            {t.ledger.chartOfAccountsTitle(accounts.length)}
           </h2>
         </div>
 
         {loadingAccounts && accounts.length === 0 ? (
-          <div className="bank-surface flex h-36 items-center justify-center rounded-2xl text-xs text-slate-400">
-            Loading accounts and ledger balances...
+          <div className="qg-card flex h-36 items-center justify-center rounded-2xl text-xs text-[#64748B]">
+            {t.ledger.loadingAccounts}
           </div>
         ) : accounts.length === 0 ? (
-          <div className="bank-surface flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
-            <Landmark className="mb-2 h-6 w-6 text-slate-500" />
-            <p className="text-sm font-medium text-slate-200">No accounts found</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Create your ASSET, EXPENSE, INCOME, and LIABILITY accounts to start posting ledger
-              entries.
-            </p>
+          <div className="qg-card flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
+            <Landmark className="mb-2 h-6 w-6 text-[#94A3B8]" />
+            <p className="text-sm font-semibold text-[#111317]">{t.ledger.emptyAccountsTitle}</p>
+            <p className="mt-1 text-xs text-[#64748B]">{t.ledger.emptyAccountsBody}</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -303,16 +297,16 @@ export function AccountsLedgerView() {
                 return null;
               }
               return (
-                <div key={type} className="bank-surface rounded-2xl p-4">
+                <div key={type} className="qg-card rounded-2xl p-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <AccountTypeBadge type={type} />
-                      <span className="text-xs text-slate-400">
-                        {ACCOUNT_TYPE_DESCRIPTIONS[type]}
+                      <span className="text-xs text-[#64748B]">
+                        {t.enums.accountTypeDescription[type]}
                       </span>
                     </div>
-                    <span className="font-num text-[11px] text-slate-500">
-                      {items.length} {items.length === 1 ? 'account' : 'accounts'}
+                    <span className="font-num text-[11px] text-[#64748B]">
+                      {t.ledger.accountsCount(items.length)}
                     </span>
                   </div>
 
@@ -325,43 +319,44 @@ export function AccountsLedgerView() {
                       const normalLabel =
                         acct.type === 'LIABILITY'
                           ? balanceCents > 0
-                            ? 'Owed'
+                            ? t.overview.owedLabel
                             : balanceCents < 0
-                              ? 'Credit in favor'
-                              : 'Settled'
-                          : acct.subtype;
+                              ? t.overview.creditFavorLabel
+                              : t.ledger.settledLabel
+                          : t.enums.accountSubtype[acct.subtype];
 
                       return (
                         <div
                           key={acct.id}
-                          className={`bank-well flex flex-col justify-between rounded-xl p-3.5 transition-colors ${
-                            isFiltered ? 'border-emerald-500/60 ring-1 ring-emerald-500/30' : ''
+                          className={`qg-well flex flex-col justify-between rounded-xl p-3.5 transition-all ${
+                            isFiltered
+                              ? 'border-[#FF5500] bg-[#FFF0E6]/35 ring-1 ring-[#FF5500]/25'
+                              : ''
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-slate-100">
+                              <p className="truncate text-xs font-semibold text-[#111317]">
                                 {acct.name}
                               </p>
-                              <p className="mt-0.5 text-[11px] text-slate-400">
+                              <p className="mt-0.5 text-[11px] text-[#64748B]">
                                 {normalLabel} · {acct.currency}
                               </p>
                             </div>
                             <VisibilityBadge visibility={acct.visibility} />
                           </div>
 
-                          <div className="mt-3 flex items-end justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+                          <div className="mt-3 flex items-end justify-between gap-2 border-t border-[#E2E8F0] pt-2.5">
                             <div>
-                              <div className="text-sm font-semibold text-slate-100">
+                              <div className="text-sm font-bold text-[#111317]">
                                 <MoneyAmount
                                   cents={balanceCents}
                                   currency={acct.currency}
                                   colorize={acct.type === 'ASSET' && balanceCents < 0}
                                 />
                               </div>
-                              <p className="font-num text-[10px] text-slate-500">
-                                {bal?.entry_count ?? 0}{' '}
-                                {(bal?.entry_count ?? 0) === 1 ? 'entry' : 'entries'}
+                              <p className="font-num text-[10px] text-[#64748B]">
+                                {t.ledger.entriesCount(bal?.entry_count ?? 0)}
                               </p>
                             </div>
 
@@ -371,13 +366,13 @@ export function AccountsLedgerView() {
                                 setAccountFilterId(isFiltered ? '' : acct.id);
                                 setOffset(0);
                               }}
-                              className={`rounded-md border px-2 py-1 text-[10px] font-medium transition-colors ${
+                              className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors ${
                                 isFiltered
-                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                  : 'border-slate-700/80 bg-[#0b1120] text-slate-400 hover:text-slate-200'
+                                  ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                                  : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:text-[#111317]'
                               }`}
                             >
-                              {isFiltered ? 'Filtered' : 'Filter Ledger'}
+                              {isFiltered ? t.ledger.filteredBadge : t.ledger.filterLedgerCta}
                             </button>
                           </div>
                         </div>
@@ -391,41 +386,40 @@ export function AccountsLedgerView() {
         )}
       </section>
 
-      {/* Immutable Double-Entry Ledger */}
-      <section className="bank-surface rounded-2xl p-5">
+      {/* Activity History Table */}
+      <section className="qg-card rounded-2xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <BookOpenCheck className="h-4 w-4 text-teal-400" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E6] text-[#FF5500]">
+              <BookOpenCheck className="h-4 w-4" />
+            </div>
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
-                Immutable Double-Entry Ledger
+              <h2 className="font-display text-sm font-semibold text-[#111317]">
+                {t.ledger.journalTitle}
               </h2>
-              <p className="text-xs text-slate-400">
-                Append-only journal ({pagination.total} posted{' '}
-                {pagination.total === 1 ? 'transaction' : 'transactions'}).
+              <p className="text-xs text-[#64748B]">
+                {t.ledger.journalSubtitle(pagination.total)}
               </p>
             </div>
           </div>
 
           {/* Ledger Filters */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-1.5">
-              <Filter className="h-3.5 w-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1.5">
+              <Filter className="h-3.5 w-3.5 text-[#64748B]" />
               <select
-                aria-label="Filter by account"
+                aria-label={t.ledger.filterAccountAria}
                 value={accountFilterId}
                 onChange={(e) => {
                   setAccountFilterId(e.target.value);
                   setOffset(0);
                 }}
-                className="bg-transparent text-xs text-slate-200 outline-none"
+                className="bg-transparent text-xs text-[#111317] outline-none"
               >
-                <option value="" className="bg-[#111827]">
-                  All Accounts
-                </option>
+                <option value="">{t.ledger.allAccountsOption}</option>
                 {accounts.map((a) => (
-                  <option key={a.id} value={a.id} className="bg-[#111827]">
-                    [{a.type}] {a.name}
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({t.enums.accountType[a.type]})
                   </option>
                 ))}
               </select>
@@ -433,24 +427,24 @@ export function AccountsLedgerView() {
 
             <input
               type="date"
-              aria-label="From date"
+              aria-label={t.ledger.fromDateAria}
               value={fromDate}
               onChange={(e) => {
                 setFromDate(e.target.value);
                 setOffset(0);
               }}
-              className="font-num rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-emerald-500/70"
+              className="qg-input font-num rounded-xl px-2.5 py-1.5 text-xs"
             />
-            <span className="text-slate-500">to</span>
+            <span className="text-[#64748B]">{t.common.to}</span>
             <input
               type="date"
-              aria-label="To date"
+              aria-label={t.ledger.toDateAria}
               value={toDate}
               onChange={(e) => {
                 setToDate(e.target.value);
                 setOffset(0);
               }}
-              className="font-num rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-emerald-500/70"
+              className="qg-input font-num rounded-xl px-2.5 py-1.5 text-xs"
             />
 
             {accountFilterId || fromDate || toDate ? (
@@ -462,50 +456,54 @@ export function AccountsLedgerView() {
                   setToDate('');
                   setOffset(0);
                 }}
-                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                className="rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC]"
               >
-                Clear
+                {t.common.clear}
               </button>
             ) : null}
           </div>
         </div>
 
         {loadingLedger && transactions.length === 0 ? (
-          <div className="bank-well flex h-44 items-center justify-center rounded-xl text-xs text-slate-400">
-            Loading double-entry transactions...
+          <div className="qg-well flex h-44 items-center justify-center rounded-xl text-xs text-[#64748B]">
+            {t.ledger.loadingTransactions}
           </div>
         ) : transactions.length === 0 ? (
-          <div className="bank-well flex h-44 flex-col items-center justify-center rounded-xl px-4 text-center text-xs text-slate-400">
-            <BookOpenCheck className="mb-2 h-5 w-5 text-slate-500" />
-            <p>No ledger transactions match the current filters.</p>
+          <div className="qg-well flex h-44 flex-col items-center justify-center rounded-xl px-4 text-center text-xs text-[#64748B]">
+            <BookOpenCheck className="mb-2 h-5 w-5 text-[#94A3B8]" />
+            <p>{t.ledger.emptyTransactions}</p>
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-xl border border-slate-800/80 bg-[#0c1322]">
+            <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800/90 text-[11px] uppercase tracking-wider text-slate-400">
-                    <th className="px-3.5 py-2.5 font-medium">Date</th>
-                    <th className="px-3.5 py-2.5 font-medium">Description</th>
-                    <th className="px-3.5 py-2.5 font-medium">Double-Entry Legs</th>
-                    <th className="px-3.5 py-2.5 text-right font-medium">Action</th>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F9FAFC] text-[11px] font-semibold text-[#64748B]">
+                    <th className="px-3.5 py-2.5">{t.ledger.colDate}</th>
+                    <th className="px-3.5 py-2.5">{t.ledger.colDescription}</th>
+                    <th className="px-3.5 py-2.5">{t.ledger.colMovements}</th>
+                    <th className="px-3.5 py-2.5 text-right">{t.ledger.colAction}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#F1F5F9]">
                   {transactions.map((tx) => {
                     const isReversal = Boolean(tx.reversal_of_transaction_id);
                     const alreadyReversed = reversedTxIds.has(tx.id);
                     return (
-                      <tr key={tx.id} className="align-top hover:bg-slate-800/30">
-                        <td className="font-num whitespace-nowrap px-3.5 py-3 text-slate-300">
-                          {tx.effective_date}
+                      <tr key={tx.id} className="align-top transition-colors hover:bg-[#F9FAFC]">
+                        <td className="font-num whitespace-nowrap px-3.5 py-3 text-[#475569]">
+                          {formatDate(tx.effective_date)}
                         </td>
                         <td className="px-3.5 py-3">
-                          <p className="font-medium text-slate-100">{tx.description}</p>
+                          <p className="font-medium text-[#111317]">{tx.description}</p>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             <VisibilityBadge visibility={tx.visibility} />
-                            {isReversal ? <Badge tone="amber">REVERSAL</Badge> : null}
-                            {alreadyReversed ? <Badge tone="slate">REVERSED</Badge> : null}
+                            {isReversal ? (
+                              <Badge tone="amber">{t.overview.reversalBadge}</Badge>
+                            ) : null}
+                            {alreadyReversed ? (
+                              <Badge tone="neutral">{t.ledger.reversedBadge}</Badge>
+                            ) : null}
                           </div>
                         </td>
                         <td className="px-3.5 py-3">
@@ -516,23 +514,23 @@ export function AccountsLedgerView() {
                               return (
                                 <div
                                   key={entry.id}
-                                  className="flex items-center justify-between gap-3 rounded border border-slate-800/70 bg-[#0a101d] px-2.5 py-1 text-[11px]"
+                                  className="flex items-center justify-between gap-3 rounded-lg border border-[#F1F5F9] bg-[#F9FAFC] px-2.5 py-1 text-[11px]"
                                 >
                                   <div className="flex min-w-0 items-center gap-1.5">
                                     <span
-                                      className={`font-num rounded px-1 py-0.5 text-[10px] font-bold ${
+                                      className={`font-num rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                         isDebit
-                                          ? 'bg-emerald-500/15 text-emerald-300'
-                                          : 'bg-rose-500/15 text-rose-300'
+                                          ? 'bg-[#FFF0E6] text-[#D9480F]'
+                                          : 'bg-[#F1F5F9] text-[#475569]'
                                       }`}
                                     >
-                                      {isDebit ? 'DR' : 'CR'}
+                                      {isDebit ? t.ledger.debitShort : t.ledger.creditShort}
                                     </span>
-                                    <span className="truncate font-medium text-slate-200">
+                                    <span className="truncate font-medium text-[#111317]">
                                       {acct?.name ?? entry.account_id.slice(0, 8)}
                                     </span>
                                     {entry.memo ? (
-                                      <span className="truncate text-slate-500">
+                                      <span className="truncate text-[#64748B]">
                                         · {entry.memo}
                                       </span>
                                     ) : null}
@@ -557,14 +555,14 @@ export function AccountsLedgerView() {
                                 setReversalTarget(tx);
                                 setShowPostTxModal(true);
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-[#0b1120] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-amber-500/50 hover:text-amber-200"
-                              title="Post an explicit compensating reversal transaction"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#475569] transition-colors hover:border-[#FFD8BF] hover:bg-[#FFF0E6] hover:text-[#D9480F]"
+                              title={t.ledger.reverseTooltip}
                             >
                               <RotateCcw className="h-3 w-3" />
-                              <span>Reverse</span>
+                              <span>{t.ledger.reverseCta}</span>
                             </button>
                           ) : (
-                            <span className="text-[11px] text-slate-600">—</span>
+                            <span className="text-[11px] text-[#CBD5E1]">—</span>
                           )}
                         </td>
                       </tr>
@@ -575,29 +573,31 @@ export function AccountsLedgerView() {
             </div>
 
             {/* Pagination Footer */}
-            <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+            <div className="mt-3 flex items-center justify-between text-xs text-[#64748B]">
               <span className="font-num">
-                Showing {pagination.offset + 1}–
-                {Math.min(pagination.offset + transactions.length, pagination.total)} of{' '}
-                {pagination.total}
+                {t.ledger.showingRange(
+                  pagination.offset + 1,
+                  Math.min(pagination.offset + transactions.length, pagination.total),
+                  pagination.total,
+                )}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={offset === 0}
                   onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_LIMIT))}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC] disabled:opacity-40"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>Prev</span>
+                  <span>{t.common.prev}</span>
                 </button>
                 <button
                   type="button"
                   disabled={!pagination.has_more}
                   onClick={() => setOffset((prev) => prev + PAGE_LIMIT)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-[#0b1120] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F9FAFC] disabled:opacity-40"
                 >
-                  <span>Next</span>
+                  <span>{t.common.next}</span>
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>

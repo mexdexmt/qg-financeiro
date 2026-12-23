@@ -1,5 +1,6 @@
 import type { ChangeEvent } from 'react';
-import { formatCentsForInput, getCurrencySymbol, parseDigitsToCents } from '../lib/money';
+import { useI18n } from '../i18n/I18nContext';
+import { parseDigitsToCents } from '../lib/money';
 
 export interface MoneyInputProps {
   id: string;
@@ -12,7 +13,6 @@ export interface MoneyInputProps {
   masked?: boolean;
   helperText?: string;
   error?: string | null;
-  placeholder?: string;
 }
 
 /**
@@ -30,6 +30,7 @@ export function MoneyInput({
   helperText,
   error,
 }: MoneyInputProps) {
+  const { formatCentsInput, getCurrencySymbol, t } = useI18n();
   const symbol = getCurrencySymbol(currency);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -42,18 +43,21 @@ export function MoneyInput({
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
+      <label
+        htmlFor={id}
+        className="mb-1.5 block text-xs font-medium text-[#475569]"
+      >
         {label}
-        {required ? <span className="ml-1 text-rose-400">*</span> : null}
+        {required ? <span className="ml-1 text-[#DC2626]">*</span> : null}
       </label>
       <div
-        className={`flex items-center rounded-lg border bg-[#0b1120] px-3 transition-colors focus-within:ring-2 ${
+        className={`flex items-center rounded-xl border bg-white px-3 transition-all focus-within:ring-3 ${
           error
-            ? 'border-rose-500/60 focus-within:border-rose-400 focus-within:ring-rose-500/20'
-            : 'border-slate-700/80 focus-within:border-emerald-500/70 focus-within:ring-emerald-500/20'
-        } ${disabled ? 'opacity-60' : ''}`}
+            ? 'border-[#DC2626] focus-within:border-[#DC2626] focus-within:ring-red-100'
+            : 'border-[#CBD5E1] hover:border-[#94A3B8] focus-within:border-[#FF5500] focus-within:ring-[#FF5500]/15'
+        } ${disabled || masked ? 'bg-[#F8FAFC] opacity-75' : ''}`}
       >
-        <span className="font-num mr-2 select-none text-sm font-medium text-slate-400">
+        <span className="font-num mr-2 select-none text-sm font-medium text-[#64748B]">
           {symbol}
         </span>
         <input
@@ -62,19 +66,19 @@ export function MoneyInput({
           inputMode="numeric"
           autoComplete="off"
           disabled={disabled || masked}
-          value={masked ? '•••••' : formatCentsForInput(valueCents)}
+          value={masked ? '•••••' : formatCentsInput(valueCents)}
           onChange={handleChange}
           aria-invalid={Boolean(error)}
-          aria-label={masked ? 'Masked currency input' : undefined}
-          className={`font-num w-full bg-transparent py-2.5 text-right text-sm font-semibold outline-none placeholder:text-slate-500 ${
-            masked ? 'select-none tracking-wider text-slate-400' : 'text-slate-100'
+          aria-label={masked ? t.common.maskedInputAria : undefined}
+          className={`font-num w-full bg-transparent py-2.5 text-right text-sm font-semibold outline-none placeholder:text-[#94A3B8] ${
+            masked ? 'select-none tracking-wider text-[#64748B]' : 'text-[#111317]'
           }`}
         />
       </div>
       {error ? (
-        <p className="mt-1 text-xs text-rose-400">{error}</p>
+        <p className="mt-1 text-xs text-[#DC2626]">{error}</p>
       ) : helperText ? (
-        <p className="mt-1 text-xs text-slate-400">{helperText}</p>
+        <p className="mt-1 text-xs text-[#64748B]">{helperText}</p>
       ) : null}
     </div>
   );

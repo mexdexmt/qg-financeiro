@@ -26,8 +26,7 @@ import {
 } from '../components/Badge';
 import { MoneyAmount } from '../components/MoneyAmount';
 import { useAuth } from '../context/AuthContext';
-import { formatIsoDateShort, formatYearMonthLabel } from '../lib/dates';
-import { formatApiError } from '../lib/errors';
+import { useI18n } from '../i18n/I18nContext';
 import { computePercentInt } from '../lib/money';
 import { NewCardModal } from './cards/NewCardModal';
 import { NewPurchaseModal } from './cards/NewPurchaseModal';
@@ -35,6 +34,7 @@ import { PayStatementModal } from './cards/PayStatementModal';
 
 export function CardsView() {
   const { activeWorkspace, canWrite } = useAuth();
+  const { t, formatDate, formatMonthLabel, formatApiError } = useI18n();
 
   const [cards, setCards] = useState<CreditCardSummary[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -90,7 +90,7 @@ export function CardsView() {
     } finally {
       setLoadingDeck(false);
     }
-  }, [activeWorkspace]);
+  }, [activeWorkspace, formatApiError]);
 
   const loadCardDetails = useCallback(
     async (cardId: string, status: 'ACTIVE' | 'ALL') => {
@@ -109,7 +109,7 @@ export function CardsView() {
         setLoadingDetails(false);
       }
     },
-    [],
+    [formatApiError],
   );
 
   useEffect(() => {
@@ -159,14 +159,11 @@ export function CardsView() {
     <div className="space-y-6">
       {/* Header & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">
-            Credit Cards &amp; Parcelas
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#111317]">
+            {t.cards.title}
           </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Monitor real-time credit limit utilization, monthly statements (faturas), and active
-            installment schedules.
-          </p>
+          <p className="mt-0.5 text-xs text-[#64748B]">{t.cards.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -174,40 +171,36 @@ export function CardsView() {
             type="button"
             onClick={() => void handleRefreshAll()}
             disabled={loadingDeck || loadingDetails}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#111827] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569] transition-colors hover:bg-[#F9FAFC] hover:text-[#111317] disabled:opacity-60"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingDeck || loadingDetails ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 ${
+                loadingDeck || loadingDetails ? 'animate-spin text-[#FF5500]' : ''
+              }`}
             />
-            <span>Refresh</span>
+            <span>{t.common.refresh}</span>
           </button>
 
           <button
             type="button"
             disabled={!canWrite}
             onClick={() => setShowNewCardModal(true)}
-            title={canWrite ? 'Register a new credit card' : 'VIEWER role is read-only'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#151e31] px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:border-emerald-500/50 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            title={canWrite ? t.cards.newCardCta : t.common.readOnlyHint}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#FFD8BF] bg-white px-3.5 py-2 text-xs font-semibold text-[#D9480F] transition-colors hover:bg-[#FFF0E6] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Plus className="h-3.5 w-3.5 text-emerald-400" />
-            <span>+ New Card</span>
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t.cards.newCardCta.replace(/^\+\s*/, '')}</span>
           </button>
 
           <button
             type="button"
             disabled={!canWrite || cards.length === 0}
             onClick={() => setShowPurchaseModal(true)}
-            title={
-              !canWrite
-                ? 'VIEWER role is read-only'
-                : cards.length === 0
-                  ? 'Register a card first'
-                  : 'Log a single or installment card purchase'
-            }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+            title={!canWrite ? t.common.readOnlyHint : t.cards.newPurchaseCta}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
-            <span>+ New Card Purchase</span>
+            <span>{t.cards.newPurchaseCta.replace(/^\+\s*/, '')}</span>
           </button>
         </div>
       </div>
@@ -215,36 +208,35 @@ export function CardsView() {
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-[#FEF2F2] px-4 py-3 text-xs text-[#DC2626]"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       ) : null}
 
       {/* Visual Credit Card Deck */}
       {loadingDeck && cards.length === 0 ? (
-        <div className="bank-surface flex h-44 items-center justify-center rounded-2xl text-xs text-slate-400">
-          Loading credit card deck...
+        <div className="qg-card flex h-44 items-center justify-center rounded-2xl text-xs text-[#64748B]">
+          {t.cards.loadingDeck}
         </div>
       ) : cards.length === 0 ? (
-        <div className="bank-surface flex flex-col items-center justify-center rounded-2xl px-6 py-14 text-center">
-          <div className="mb-3 rounded-2xl border border-slate-700/80 bg-slate-800/60 p-3 text-slate-400">
+        <div className="qg-card flex flex-col items-center justify-center rounded-2xl px-6 py-14 text-center">
+          <div className="mb-3 rounded-2xl bg-[#FFF0E6] p-3 text-[#FF5500]">
             <CreditCard className="h-6 w-6" />
           </div>
-          <h2 className="text-sm font-semibold text-slate-100">No credit cards registered</h2>
-          <p className="mt-1 max-w-md text-xs text-slate-400">
-            Create your first credit card with closing &amp; due dates to automatically track
-            faturas, parcelas, and committed cash-flow projections.
-          </p>
+          <h2 className="font-display text-sm font-semibold text-[#111317]">
+            {t.cards.emptyTitle}
+          </h2>
+          <p className="mt-1 max-w-md text-xs text-[#64748B]">{t.cards.emptyBody}</p>
           {canWrite ? (
             <button
               type="button"
               onClick={() => setShowNewCardModal(true)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-4 py-2 text-xs font-semibold text-white hover:bg-[#E64D00]"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>+ New Card</span>
+              <span>{t.cards.newCardCta.replace(/^\+\s*/, '')}</span>
             </button>
           ) : null}
         </div>
@@ -258,36 +250,42 @@ export function CardsView() {
               const isOverLimit = card.available_limit_cents < 0;
               const barColor =
                 isOverLimit || usedPct >= 85
-                  ? 'bg-rose-500'
+                  ? 'bg-[#DC2626]'
                   : usedPct >= 60
-                    ? 'bg-amber-400'
-                    : 'bg-emerald-500';
+                    ? 'bg-[#FF8533]'
+                    : 'bg-[#FF5500]';
 
               return (
                 <button
                   key={card.id}
                   type="button"
                   onClick={() => setSelectedCardId(card.id)}
-                  className={`group relative overflow-hidden rounded-2xl border p-5 text-left transition-all ${
+                  className={`relative overflow-hidden rounded-2xl border p-5 text-left transition-all ${
                     isSelected
-                      ? 'border-emerald-500/60 bg-gradient-to-br from-[#162238] via-[#111a2e] to-[#0d1525] shadow-lg shadow-emerald-950/30 ring-1 ring-emerald-500/30'
-                      : 'border-slate-800/90 bg-gradient-to-br from-[#131b2c] to-[#0d1320] hover:border-slate-700'
+                      ? 'border-[#FF5500] bg-white shadow-md shadow-[#FF5500]/10 ring-1 ring-[#FF5500]/25'
+                      : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1] hover:shadow-sm'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <CreditCard
-                          className={`h-4 w-4 shrink-0 ${
-                            isSelected ? 'text-emerald-400' : 'text-slate-400'
+                        <div
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                            isSelected
+                              ? 'bg-[#FFF0E6] text-[#FF5500]'
+                              : 'bg-[#F1F5F9] text-[#475569]'
                           }`}
-                        />
-                        <h3 className="truncate text-sm font-semibold text-slate-100">
+                        >
+                          <CreditCard className="h-4 w-4" />
+                        </div>
+                        <h3 className="truncate text-sm font-semibold text-[#111317]">
                           {card.name}
                         </h3>
                       </div>
-                      <p className="font-num mt-1 text-xs text-slate-400">
-                        {card.last_four ? `•••• •••• •••• ${card.last_four}` : 'Virtual / No PAN'}
+                      <p className="font-num mt-1.5 text-xs text-[#64748B]">
+                        {card.last_four
+                          ? `•••• •••• •••• ${card.last_four}`
+                          : t.cards.virtualCardLabel}
                       </p>
                     </div>
                     <VisibilityBadge visibility={card.visibility} />
@@ -296,10 +294,10 @@ export function CardsView() {
                   {/* Limit Progress Bar */}
                   <div className="mt-5 space-y-1.5">
                     <div className="flex items-baseline justify-between text-xs">
-                      <span className="text-slate-400">Used Limit</span>
-                      <span className="font-num font-semibold text-slate-200">{usedPct}%</span>
+                      <span className="text-[#64748B]">{t.cards.usedLimit}</span>
+                      <span className="font-num font-semibold text-[#111317]">{usedPct}%</span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800/90">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
                       <div
                         className={`h-full rounded-full transition-all ${barColor}`}
                         style={{ width: `${clampedPct}%` }}
@@ -309,32 +307,31 @@ export function CardsView() {
                       <MoneyAmount
                         cents={card.used_limit_cents}
                         currency={card.currency}
-                        className="font-semibold text-slate-100"
+                        className="font-semibold text-[#111317]"
                       />
-                      <span className="text-slate-400">
-                        Avail:{' '}
+                      <span className="text-[#64748B]">
+                        {t.cards.availableLabel}:{' '}
                         <MoneyAmount
                           cents={card.available_limit_cents}
                           currency={card.currency}
                           colorize={isOverLimit}
-                          className="font-medium text-slate-200"
+                          className="font-medium text-[#111317]"
                         />
                       </span>
                     </div>
                   </div>
 
                   {/* Cycle & Next Statement Footer */}
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-[11px]">
-                    <div className="font-num text-slate-400">
-                      Closes <span className="text-slate-200">D{card.closing_day}</span> · Due{' '}
-                      <span className="text-slate-200">D{card.due_day}</span>
+                  <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-[11px]">
+                    <div className="font-num text-[#64748B]">
+                      {t.cards.closesDay(card.closing_day)} · {t.cards.dueDay(card.due_day)}
                     </div>
                     <div className="text-right">
-                      <span className="text-slate-400">Next bill: </span>
+                      <span className="text-[#64748B]">{t.cards.nextBillLabel}: </span>
                       <MoneyAmount
                         cents={card.next_statement_remaining_cents}
                         currency={card.currency}
-                        className="font-semibold text-amber-300"
+                        className="font-semibold text-[#D9480F]"
                       />
                     </div>
                   </div>
@@ -346,52 +343,53 @@ export function CardsView() {
           {/* Selected Card Detail Panels */}
           {selectedCard ? (
             <div className="grid gap-6 lg:grid-cols-12">
-              {/* Statements (Faturas) Panel */}
-              <section className="bank-surface rounded-2xl p-5 lg:col-span-5">
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Receipt className="h-4 w-4 text-emerald-400" />
-                    <div>
-                      <h2 className="text-sm font-semibold text-slate-100">
-                        Monthly Statements (Faturas)
-                      </h2>
-                      <p className="text-xs text-slate-400">
-                        {selectedCard.name} · Closes day {selectedCard.closing_day}, due day{' '}
-                        {selectedCard.due_day}
-                      </p>
-                    </div>
+              {/* Statements Panel */}
+              <section className="qg-card rounded-2xl p-5 lg:col-span-5">
+                <div className="mb-4 flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E6] text-[#FF5500]">
+                    <Receipt className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-sm font-semibold text-[#111317]">
+                      {t.cards.statementsTitle}
+                    </h2>
+                    <p className="truncate text-xs text-[#64748B]">
+                      {t.cards.statementsSubtitle(
+                        selectedCard.name,
+                        selectedCard.closing_day,
+                        selectedCard.due_day,
+                      )}
+                    </p>
                   </div>
                 </div>
 
                 {loadingDetails ? (
-                  <div className="bank-well flex h-44 items-center justify-center rounded-xl text-xs text-slate-400">
-                    Loading statements...
+                  <div className="qg-well flex h-44 items-center justify-center rounded-xl text-xs text-[#64748B]">
+                    {t.cards.loadingStatements}
                   </div>
                 ) : statements.length === 0 ? (
-                  <div className="bank-well flex h-44 flex-col items-center justify-center rounded-xl px-4 text-center text-xs text-slate-400">
-                    <CalendarDays className="mb-2 h-5 w-5 text-slate-500" />
-                    <p>No statements generated yet for this card.</p>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Statements are created automatically when you log a card purchase.
-                    </p>
+                  <div className="qg-well flex h-44 flex-col items-center justify-center rounded-xl px-4 text-center text-xs text-[#64748B]">
+                    <CalendarDays className="mb-2 h-5 w-5 text-[#94A3B8]" />
+                    <p className="font-medium text-[#111317]">{t.cards.noStatementsTitle}</p>
+                    <p className="mt-1 text-[11px]">{t.cards.noStatementsBody}</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {statements.map((stmt) => {
                       const canPay = canWrite && stmt.remaining_cents > 0 && stmt.status !== 'PAID';
                       return (
-                        <div key={stmt.id} className="bank-well rounded-xl p-3.5">
+                        <div key={stmt.id} className="qg-well rounded-xl p-3.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-slate-100">
-                                  {formatYearMonthLabel(stmt.statement_month)}
+                                <span className="text-sm font-semibold text-[#111317]">
+                                  {formatMonthLabel(stmt.statement_month)}
                                 </span>
                                 <StatementStatusBadge status={stmt.status} />
                               </div>
-                              <p className="font-num mt-0.5 text-[11px] text-slate-400">
-                                Closes {formatIsoDateShort(stmt.closing_date)} · Due{' '}
-                                {formatIsoDateShort(stmt.due_date)}
+                              <p className="font-num mt-0.5 text-[11px] text-[#64748B]">
+                                {t.cards.closesOn(formatDate(stmt.closing_date))} ·{' '}
+                                {t.cards.dueOn(formatDate(stmt.due_date))}
                               </p>
                             </div>
 
@@ -399,17 +397,17 @@ export function CardsView() {
                               <button
                                 type="button"
                                 onClick={() => setPayingStatement(stmt)}
-                                className="rounded-lg bg-emerald-600/90 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+                                className="rounded-lg bg-[#FF5500] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#E64D00]"
                               >
-                                Pay Statement
+                                {t.cards.payStatementCta}
                               </button>
                             ) : null}
                           </div>
 
-                          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-2.5 text-[11px]">
+                          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-2.5 text-[11px]">
                             <div>
-                              <span className="text-slate-500">Total</span>
-                              <div className="font-medium text-slate-200">
+                              <span className="text-[#64748B]">{t.cards.totalLabel}</span>
+                              <div className="font-medium text-[#111317]">
                                 <MoneyAmount
                                   cents={stmt.total_cents}
                                   currency={selectedCard.currency}
@@ -417,8 +415,8 @@ export function CardsView() {
                               </div>
                             </div>
                             <div>
-                              <span className="text-slate-500">Paid</span>
-                              <div className="font-medium text-emerald-300">
+                              <span className="text-[#64748B]">{t.cards.paidLabel}</span>
+                              <div className="font-medium text-[#475569]">
                                 <MoneyAmount
                                   cents={stmt.paid_cents}
                                   currency={selectedCard.currency}
@@ -426,12 +424,10 @@ export function CardsView() {
                               </div>
                             </div>
                             <div className="text-right">
-                              <span className="text-slate-500">Remaining</span>
+                              <span className="text-[#64748B]">{t.cards.remainingLabel}</span>
                               <div
                                 className={`font-semibold ${
-                                  stmt.remaining_cents > 0
-                                    ? 'text-amber-300'
-                                    : 'text-emerald-400'
+                                  stmt.remaining_cents > 0 ? 'text-[#D9480F]' : 'text-[#475569]'
                                 }`}
                               >
                                 <MoneyAmount
@@ -448,71 +444,73 @@ export function CardsView() {
                 )}
               </section>
 
-              {/* Active Parcelas (Installment Plans) Panel */}
-              <section className="bank-surface rounded-2xl p-5 lg:col-span-7">
+              {/* Installments Panel */}
+              <section className="qg-card rounded-2xl p-5 lg:col-span-7">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-teal-400" />
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E6] text-[#FF5500]">
+                      <Layers className="h-4 w-4" />
+                    </div>
                     <div>
-                      <h2 className="text-sm font-semibold text-slate-100">
-                        Installment Plans (Parcelas)
+                      <h2 className="font-display text-sm font-semibold text-[#111317]">
+                        {t.cards.installmentsTitle}
                       </h2>
-                      <p className="text-xs text-slate-400">
-                        Track progress, monthly parcela amount, and final billing month.
-                      </p>
+                      <p className="text-xs text-[#64748B]">{t.cards.installmentsSubtitle}</p>
                     </div>
                   </div>
 
-                  <div className="inline-flex rounded-lg border border-slate-800 bg-[#0b1120] p-0.5 text-xs">
+                  <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => setPlanFilter('ACTIVE')}
                       className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                         planFilter === 'ACTIVE'
-                          ? 'bg-slate-800 text-slate-100'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-white text-[#111317] shadow-xs'
+                          : 'text-[#64748B] hover:text-[#111317]'
                       }`}
                     >
-                      Active
+                      {t.cards.filterActive}
                     </button>
                     <button
                       type="button"
                       onClick={() => setPlanFilter('ALL')}
                       className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                         planFilter === 'ALL'
-                          ? 'bg-slate-800 text-slate-100'
-                          : 'text-slate-400 hover:text-slate-200'
+                          ? 'bg-white text-[#111317] shadow-xs'
+                          : 'text-[#64748B] hover:text-[#111317]'
                       }`}
                     >
-                      All Plans
+                      {t.cards.filterAll}
                     </button>
                   </div>
                 </div>
 
                 {loadingDetails ? (
-                  <div className="bank-well flex h-44 items-center justify-center rounded-xl text-xs text-slate-400">
-                    Loading installment plans...
+                  <div className="qg-well flex h-44 items-center justify-center rounded-xl text-xs text-[#64748B]">
+                    {t.cards.loadingInstallments}
                   </div>
                 ) : installmentPlans.length === 0 ? (
-                  <div className="bank-well flex h-44 flex-col items-center justify-center rounded-xl px-4 text-center text-xs text-slate-400">
-                    <Layers className="mb-2 h-5 w-5 text-slate-500" />
+                  <div className="qg-well flex h-44 flex-col items-center justify-center rounded-xl px-4 text-center text-xs text-[#64748B]">
+                    <Layers className="mb-2 h-5 w-5 text-[#94A3B8]" />
                     <p>
-                      No {planFilter === 'ACTIVE' ? 'active' : ''} installment plans on this card.
+                      {planFilter === 'ACTIVE'
+                        ? t.cards.noInstallmentsActive
+                        : t.cards.noInstallmentsAll}
                     </p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-slate-800/80 bg-[#0c1322]">
+                  <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-800/90 text-[11px] uppercase tracking-wider text-slate-400">
-                          <th className="px-3.5 py-2.5 font-medium">Purchase</th>
-                          <th className="px-3.5 py-2.5 font-medium">Parcelas Progress</th>
-                          <th className="px-3.5 py-2.5 text-right font-medium">Monthly</th>
-                          <th className="px-3.5 py-2.5 text-right font-medium">Remaining</th>
-                          <th className="px-3.5 py-2.5 text-right font-medium">End Month</th>
+                        <tr className="border-b border-[#E2E8F0] bg-[#F9FAFC] text-[11px] font-semibold text-[#64748B]">
+                          <th className="px-3.5 py-2.5">{t.cards.colPurchase}</th>
+                          <th className="px-3.5 py-2.5">{t.cards.colProgress}</th>
+                          <th className="px-3.5 py-2.5 text-right">{t.cards.colMonthly}</th>
+                          <th className="px-3.5 py-2.5 text-right">{t.cards.colRemaining}</th>
+                          <th className="px-3.5 py-2.5 text-right">{t.cards.colEndMonth}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/70">
+                      <tbody className="divide-y divide-[#F1F5F9]">
                         {installmentPlans.map((plan) => {
                           const isExpanded = Boolean(expandedPlanIds[plan.id]);
                           const firstUnpaidItem =
@@ -529,14 +527,14 @@ export function CardsView() {
                               : 0;
 
                           return (
-                            <FragmentRow
+                            <InstallmentPlanRow
                               key={plan.id}
                               plan={plan}
                               currency={selectedCard.currency}
                               isExpanded={isExpanded}
                               onToggle={() => toggleExpandPlan(plan.id)}
                               monthlyCents={firstUnpaidItem?.amount_cents ?? 0}
-                              endMonth={lastItem?.statement_month ?? '—'}
+                              endMonth={lastItem?.statement_month ?? null}
                               progressPct={progressPct}
                             />
                           );
@@ -593,7 +591,7 @@ export function CardsView() {
   );
 }
 
-function FragmentRow({
+function InstallmentPlanRow({
   plan,
   currency,
   isExpanded,
@@ -607,28 +605,30 @@ function FragmentRow({
   isExpanded: boolean;
   onToggle: () => void;
   monthlyCents: number;
-  endMonth: string;
+  endMonth: string | null;
   progressPct: number;
 }) {
+  const { t, formatDate, formatMonthLabel } = useI18n();
+
   return (
     <>
       <tr
         onClick={onToggle}
-        className="cursor-pointer transition-colors hover:bg-slate-800/35"
+        className="cursor-pointer transition-colors hover:bg-[#F9FAFC]"
       >
         <td className="px-3.5 py-3">
           <div className="flex items-start gap-2">
-            <span className="mt-0.5 text-slate-400">
+            <span className="mt-0.5 text-[#94A3B8]">
               {isExpanded ? (
                 <ChevronDown className="h-3.5 w-3.5" />
               ) : (
                 <ChevronRight className="h-3.5 w-3.5" />
               )}
             </span>
-            <div>
-              <p className="font-medium text-slate-100">{plan.description}</p>
-              <p className="font-num mt-0.5 text-[11px] text-slate-400">
-                {formatIsoDateShort(plan.purchase_date)} · Total{' '}
+            <div className="min-w-0">
+              <p className="font-medium text-[#111317]">{plan.description}</p>
+              <p className="font-num mt-0.5 text-[11px] text-[#64748B]">
+                {formatDate(plan.purchase_date)} · {t.cards.totalLabel}{' '}
                 <MoneyAmount cents={plan.total_cents} currency={currency} />
               </p>
             </div>
@@ -637,57 +637,57 @@ function FragmentRow({
 
         <td className="px-3.5 py-3">
           <div className="flex items-center gap-2">
-            <span className="font-num rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-semibold text-teal-300">
+            <span className="font-num rounded-full border border-[#FFD8BF] bg-[#FFF0E6] px-2 py-0.5 text-[11px] font-semibold text-[#D9480F]">
               {plan.paid_installments_count}/{plan.installment_count}
             </span>
             <InstallmentStatusBadge status={plan.status} />
           </div>
-          <div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-800">
+          <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-[#F1F5F9]">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-[#FF5500] transition-all"
               style={{ width: `${progressPct}%` }}
             />
           </div>
         </td>
 
-        <td className="whitespace-nowrap px-3.5 py-3 text-right font-medium text-slate-200">
+        <td className="whitespace-nowrap px-3.5 py-3 text-right font-medium text-[#111317]">
           <MoneyAmount cents={monthlyCents} currency={currency} />
         </td>
 
-        <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold text-amber-300">
+        <td className="whitespace-nowrap px-3.5 py-3 text-right font-semibold text-[#D9480F]">
           <MoneyAmount cents={plan.remaining_cents} currency={currency} />
         </td>
 
-        <td className="font-num whitespace-nowrap px-3.5 py-3 text-right text-slate-300">
-          {endMonth === '—' ? '—' : formatYearMonthLabel(endMonth)}
+        <td className="font-num whitespace-nowrap px-3.5 py-3 text-right text-[#475569]">
+          {endMonth ? formatMonthLabel(endMonth) : '—'}
         </td>
       </tr>
 
       {isExpanded ? (
-        <tr className="bg-[#090f1c]">
+        <tr className="bg-[#F9FAFC]">
           <td colSpan={5} className="px-4 py-3">
             <div className="grid gap-1.5 sm:grid-cols-2">
               {plan.items.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0d1424] px-3 py-2 text-[11px]"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[11px]"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-num rounded bg-slate-800 px-1.5 py-0.5 font-semibold text-slate-200">
+                    <span className="font-num rounded bg-[#F1F5F9] px-1.5 py-0.5 font-semibold text-[#111317]">
                       {item.installment_number}/{item.total_installments}
                     </span>
-                    <span className="text-slate-300">
-                      {formatYearMonthLabel(item.statement_month)}
+                    <span className="font-medium text-[#111317]">
+                      {formatMonthLabel(item.statement_month)}
                     </span>
-                    <span className="font-num text-slate-500">
-                      (due {item.due_date})
+                    <span className="font-num text-[#64748B]">
+                      ({t.cards.dueShort(formatDate(item.due_date))})
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <MoneyAmount
                       cents={item.amount_cents}
                       currency={currency}
-                      className="font-semibold text-slate-100"
+                      className="font-semibold text-[#111317]"
                     />
                     <InstallmentStatusBadge status={item.status} />
                   </div>
