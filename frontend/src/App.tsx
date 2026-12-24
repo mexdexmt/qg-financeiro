@@ -15,6 +15,7 @@ import { BucketsGoalsView } from './views/BucketsGoalsView';
 import { CardsView } from './views/CardsView';
 import { ForecastView } from './views/ForecastView';
 import { NotesPlansView } from './views/NotesPlansView';
+import { OpenFinanceView } from './views/OpenFinanceView';
 import { OverviewView } from './views/OverviewView';
 
 interface OAuthLinkBanner {
@@ -208,6 +209,8 @@ function AppShell() {
             <BucketsGoalsView key={`buckets-${workspaceKey}`} />
           ) : activeTab === 'notes' ? (
             <NotesPlansView key={`notes-${workspaceKey}`} />
+          ) : activeTab === 'open_finance' ? (
+            <OpenFinanceView key={`open-finance-${workspaceKey}`} />
           ) : (
             <AccountsLedgerView key={`ledger-${workspaceKey}`} />
           )}

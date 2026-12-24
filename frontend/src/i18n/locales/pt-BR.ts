@@ -50,6 +50,8 @@ export const ptBR: TranslationDictionary = {
     bucketsShort: 'Metas',
     notes: 'Notas & Planos',
     notesShort: 'Notas',
+    openFinance: 'Open Finance',
+    openFinanceShort: 'Bancos',
   },
   enums: {
     visibility: {
@@ -1317,6 +1319,28 @@ export const ptBR: TranslationDictionary = {
     PASSKEY_NOT_FOUND: 'Passkey não encontrada ou já removida.',
     PASSKEY_CHALLENGE_EXPIRED:
       'A solicitação de biometria expirou. Tente novamente.',
+    OPEN_FINANCE_PROVIDER_NOT_CONFIGURED:
+      'O agregador Open Finance selecionado não está configurado no servidor no momento.',
+    OPEN_FINANCE_PROVIDER_NOT_SUPPORTED:
+      'Provedor Open Finance não suportado nesta instalação.',
+    OPEN_FINANCE_INSTITUTION_NOT_SUPPORTED:
+      'Instituição financeira não suportada no catálogo Open Finance atual.',
+    OPEN_FINANCE_CONNECTION_NOT_FOUND:
+      'Conexão bancária não encontrada ou indisponível neste espaço.',
+    OPEN_FINANCE_LINKED_ACCOUNT_NOT_FOUND:
+      'Conta ou reserva vinculada não encontrada neste espaço.',
+    OPEN_FINANCE_CONNECTION_REVOKED:
+      'Este consentimento bancário já foi revogado e não aceita novas sincronizações.',
+    OPEN_FINANCE_CONSENT_EXPIRED:
+      'O consentimento bancário expirou. Renove o consentimento para retomar a sincronização.',
+    OPEN_FINANCE_INVALID_WEBHOOK_SIGNATURE:
+      'Assinatura criptográfica do webhook Open Finance inválida.',
+    OPEN_FINANCE_WEBHOOK_TIMESTAMP_EXPIRED:
+      'Evento de webhook rejeitado por timestamp expirado fora da janela de segurança.',
+    OPEN_FINANCE_SYNC_IN_PROGRESS:
+      'Já existe uma sincronização em andamento para esta instituição. Aguarde alguns instantes.',
+    OPEN_FINANCE_MAPPING_CONFLICT:
+      'Conflito ao vincular a reserva: verifique se o balde ou plano selecionado pertence a este espaço e escopo.',
     rateLimitWithWait: (seconds) =>
       `Muitas tentativas em sequência. Aguarde ${seconds}s antes de tentar novamente.`,
     rateLimitGeneric: 'Muitas tentativas em sequência. Aguarde um momento e tente novamente.',
@@ -1585,5 +1609,241 @@ export const ptBR: TranslationDictionary = {
       'Todas as sessões ativas, incluindo este navegador, serão revogadas imediatamente e você precisará entrar novamente.',
     confirmLogoutAllCta: 'Encerrar todas as sessões',
     confirmLogoutAllBusyCta: 'Encerrando...',
+  },
+  openFinance: {
+    title: 'Open Finance Brasil',
+    subtitle:
+      'Conecte bancos, cartões e caixinhas via agregadores regulados com controle total de consentimento.',
+    connectBankCta: 'Conectar instituição',
+    readOnlyConnectHint: 'Somente Titulares e Parceiros podem conectar ou gerenciar bancos.',
+    loadingData: 'Carregando conexões Open Finance...',
+    kpiConnectedTitle: 'Instituições conectadas',
+    kpiConnectedSub: (count) =>
+      count === 1 ? '1 consentimento ativo' : `${count} consentimentos ativos`,
+    kpiConnectedNone: 'Nenhuma instituição conectada',
+    kpiBankBalanceTitle: 'Saldo bancário agregado',
+    kpiBankBalanceSub: 'Contas e reservas sincronizadas',
+    kpiReservesTitle: 'Caixinhas & Reservas',
+    kpiReservesMappedSub: (mapped, total) =>
+      total === 0
+        ? 'Nenhuma caixinha detectada'
+        : `${mapped} de ${total} mapeadas em baldes/planos`,
+    kpiConsentHealthTitle: 'Saúde dos consentimentos',
+    healthSummaryHealthy: 'Saudável',
+    healthSummaryExpiring: (count) =>
+      count === 1 ? '1 expira em breve' : `${count} expiram em breve`,
+    healthSummaryAttention: 'Requer atenção',
+    healthSummaryNone: 'Sem conexões',
+    healthDetailAllGood: 'Todos os consentimentos ativos e dentro do prazo.',
+    healthDetailRenewSoon: 'Renove antes do vencimento para evitar interrupções.',
+    healthDetailActionRequired: 'Há consentimentos expirados ou aguardando reautorização.',
+    healthDetailConnectFirst: 'Conecte sua primeira instituição regulada para começar.',
+    providerLabel: {
+      pluggy: 'Open Finance · Pluggy',
+      belvo: 'Open Finance · Belvo',
+      sandbox: 'Open Finance · Sandbox',
+    },
+    providerShort: {
+      pluggy: 'Pluggy',
+      belvo: 'Belvo',
+      sandbox: 'Sandbox',
+    },
+    providerSandboxBadge: 'Ambiente Sandbox',
+    providerUnconfiguredBadge: 'Não configurado',
+    consentHealth: {
+      HEALTHY: 'Conectado',
+      EXPIRING_SOON: 'Expira em breve',
+      EXPIRED: 'Expirado',
+      REQUIRES_REAUTH: 'Reautorizar',
+      PENDING: 'Pendente',
+      REVOKED: 'Revogado',
+    },
+    connectionStatus: {
+      PENDING_CONSENT: 'Aguardando consentimento',
+      CONNECTED: 'Conectado',
+      SYNCING: 'Sincronizando',
+      REQUIRES_REAUTH: 'Requer reautorização',
+      EXPIRING_SOON: 'Expira em breve',
+      EXPIRED: 'Expirado',
+      ERROR: 'Erro de sincronização',
+      REVOKED: 'Revogado',
+    },
+    externalAccountType: {
+      CHECKING: 'Conta Corrente',
+      SAVINGS: 'Poupança',
+      CREDIT_CARD: 'Cartão de Crédito',
+      RESERVE_BOX: 'Caixinha / Reserva',
+      INVESTMENT: 'Investimento',
+    },
+    liquidityType: {
+      DAILY: 'Liquidez Diária',
+      MATURITY: 'No Vencimento',
+      NONE: 'Sem liquidez definida',
+    },
+    revokeReason: {
+      USER_REVOKED: 'Revogado pelo titular',
+      PROVIDER_REVOKED: 'Revogado pela instituição',
+      CONSENT_EXPIRED: 'Consentimento expirado',
+      SECURITY_REVOKED: 'Revogado por segurança',
+    },
+    eventType: {
+      ITEM_CREATED: 'Conexão criada',
+      ITEM_UPDATED: 'Instituição atualizada',
+      TRANSACTIONS_CREATED: 'Novas transações recebidas',
+      BALANCE_UPDATED: 'Saldos atualizados',
+      INVOICE_CLOSED: 'Fatura fechada',
+      CONSENT_EXPIRING: 'Alerta de expiração de consentimento',
+      CONSENT_REVOKED: 'Consentimento revogado',
+      MANUAL_SYNC: 'Sincronização manual',
+    },
+    eventStatus: {
+      RECEIVED: 'Recebido',
+      PROCESSED: 'Processado',
+      IGNORED_DUPLICATE: 'Duplicado ignorado',
+      FAILED: 'Falhou',
+    },
+    connectionsSectionTitle: 'Instituições Conectadas & Consentimentos',
+    connectionsSectionSubtitle:
+      'Acompanhe prazos de consentimento Open Finance, sincronize saldos ou revogue o acesso a qualquer momento.',
+    showRevokedToggle: 'Mostrar consentimentos revogados',
+    emptyConnectionsTitle: 'Nenhuma instituição financeira conectada',
+    emptyConnectionsBody:
+      'Conecte Itaú, C6 Bank, Mercado Pago, Nubank ou Inter via Open Finance Brasil para sincronizar saldos, lançamentos e caixinhas automaticamente — sem nunca compartilhar senhas bancárias.',
+    emptyConnectionsCta: 'Conectar primeira instituição',
+    consentExpiresOn: (dateText) => `Expira em ${dateText}`,
+    daysRemainingBadge: (days) =>
+      days === 1 ? '1 dia restante' : `${days} dias restantes`,
+    expiredBadge: 'Consentimento expirado',
+    pendingConsentNotice:
+      'Consentimento iniciado e aguardando autorização final na instituição.',
+    lastSyncedAt: (dateTimeText) => `Última sincronização: ${dateTimeText}`,
+    neverSynced: 'Ainda não sincronizado',
+    revokedOn: (dateText) => `Revogado em ${dateText}`,
+    linkedAccountsHeading: (count) =>
+      count === 1 ? '1 produto vinculado' : `${count} produtos vinculados`,
+    noLinkedAccountsYet: 'Nenhum produto sincronizado ainda nesta conexão.',
+    creditLimitInline: 'Limite:',
+    dueDateInline: (dateText) => `Venc. ${dateText}`,
+    cdiYieldBadge: (rateText) => `${rateText} CDI`,
+    autoSyncOnBadge: 'Auto-sync ativo',
+    autoSyncOffBadge: 'Auto-sync pausado',
+    syncNowCta: 'Sincronizar agora',
+    syncingNowCta: 'Sincronizando...',
+    renewConsentCta: 'Renovar consentimento',
+    renewingConsentCta: 'Preparando renovação...',
+    completeConsentCta: 'Concluir autorização',
+    revokeConsentCta: 'Revogar consentimento',
+    syncSuccessToast: (accounts, reserves, ingested, deduplicated) =>
+      `Sincronização concluída: ${accounts} contas, ${reserves} reservas, ${ingested} lançamentos novos (${deduplicated} deduplicados).`,
+    revokeSuccessToast: (institutionName) =>
+      `Consentimento de ${institutionName} revogado imediatamente. Histórico contábil preservado.`,
+    confirmRevokeTitle: (institutionName) =>
+      `Revogar consentimento de ${institutionName}?`,
+    confirmRevokeImpact:
+      'A sincronização automática será interrompida imediatamente e as credenciais cifradas da conexão serão removidas. Seus lançamentos já importados no extrato permanecem intactos.',
+    confirmRevokeCta: 'Revogar consentimento',
+    confirmRevokingCta: 'Revogando...',
+    reservesSectionTitle: 'Caixinhas & Reservas Automáticas',
+    reservesSectionSubtitle:
+      'Produtos de liquidez e renda fixa detectados automaticamente nos seus bancos. Vincule cada reserva ao seu Balde de alocação e Plano de 1/5/10 anos.',
+    emptyReservesTitle: 'Nenhuma caixinha ou reserva detectada ainda',
+    emptyReservesBody:
+      'Ao conectar contas como Mercado Pago, C6 Bank, Itaú, Nubank ou Inter, suas Caixinhas, Cofrinhos e CDBs de Liquidez Diária aparecerão automaticamente aqui para mapeamento.',
+    mappedBucketLabel: 'Balde:',
+    unmappedBucketLabel: 'Sem balde vinculado',
+    mappedPlanLabel: 'Plano:',
+    unmappedPlanLabel: 'Sem plano vinculado',
+    recommendedHint: (bucketCategory, horizon) =>
+      `Sugestão automática: ${bucketCategory} · Horizonte ${horizon}`,
+    mapReserveCta: 'Mapear para Balde / Plano',
+    editMappingCta: 'Ajustar mapeamento',
+    mappingSavedToast: (productName) =>
+      `Mapeamento da reserva "${productName}" atualizado com sucesso.`,
+    eventsSectionTitle: 'Eventos & Webhooks Recentes',
+    eventsSectionSubtitle:
+      'Auditoria em tempo real de entregas de webhooks assinados e sincronizações manuais com deduplicação automática.',
+    eventsCountBadge: (count) => (count === 1 ? '1 evento' : `${count} eventos`),
+    eventsExpandAria: 'Expandir eventos recentes',
+    eventsCollapseAria: 'Recolher eventos recentes',
+    eventsEmpty: 'Nenhum evento de sincronização ou webhook registrado ainda.',
+    eventMetricsLine: (ingested, deduplicated, accounts, reserves) =>
+      `${ingested} ingeridos · ${deduplicated} deduplicados · ${accounts} contas · ${reserves} reservas`,
+    eventErrorPrefix: (code) => `Erro: ${code}`,
+    connectModalTitle: 'Conectar Instituição via Open Finance',
+    connectModalSubtitle:
+      'Escolha seu banco e o prazo de consentimento para iniciar a conexão regulada.',
+    renewModalTitle: 'Renovar Consentimento Open Finance',
+    renewModalSubtitle: (institutionName) =>
+      `Reautorize o compartilhamento de dados de ${institutionName} com segurança.`,
+    step1Label: '1. Instituição',
+    step2Label: '2. Autorizar',
+    step3Label: '3. Sincronizado',
+    zeroPasswordNoticeTitle: 'Proteção Open Finance Brasil — Zero senhas bancárias',
+    zeroPasswordNoticeBody:
+      'Você se autentica diretamente no banco — o QG Bank nunca solicita sua senha bancária, PIN ou CVV do cartão.',
+    selectInstitutionLabel: 'Instituição financeira',
+    searchInstitutionPlaceholder: 'Buscar banco (ex.: Itaú, C6, Mercado Pago, Nubank)...',
+    noInstitutionsMatching: 'Nenhuma instituição encontrada para esta busca.',
+    loadingInstitutions: 'Carregando catálogo de instituições Open Finance...',
+    typicalReservePrefix: (product) => `Reserva típica: ${product}`,
+    providerSelectLabel: 'Agregador Open Finance',
+    noProvidersConfiguredError:
+      'Nenhum agregador Open Finance está configurado no servidor no momento.',
+    consentDurationLabel: 'Validade do consentimento',
+    consentDaysOption: (days) => `${days} dias`,
+    visibilityLabel: 'Visibilidade neste espaço',
+    visibilityPrivateHint: 'Visível apenas para você.',
+    visibilitySharedHint: 'Compartilhado com membros do espaço Família.',
+    startConnectCta: 'Continuar para autorização',
+    startingConnectCta: 'Iniciando sessão segura...',
+    step2Heading: 'Autorize o consentimento bancário',
+    step2RenewHeading: 'Conclua a renovação do consentimento',
+    step2SandboxDesc:
+      'No ambiente Sandbox você simula a autorização regulada do banco com 1 clique, sem senhas, carregando contas, cartões, caixinhas e lançamentos realistas.',
+    step2LiveDesc:
+      'Abra o widget oficial do agregador regulado abaixo para autenticar diretamente no seu banco. Após concluir, seus dados serão sincronizados via webhook ou pelo identificador do item.',
+    sandboxOneClickCta: 'Autorizar consentimento no ambiente Sandbox',
+    sandboxAuthorizingCta: 'Autorizando e sincronizando...',
+    openWidgetCta: 'Abrir widget seguro do agregador',
+    unsafeWidgetUrlError:
+      'A URL do widget retornada pelo servidor não passou na validação de segurança HTTPS.',
+    manualItemIdLabel: 'ID do item retornado pelo widget (opcional)',
+    manualItemIdPlaceholder: 'Ex.: item_abc123...',
+    manualItemIdHint:
+      'Se o widget exibiu um identificador de item ao finalizar, cole-o aqui para concluir imediatamente.',
+    completeLiveConsentCta: 'Concluir sincronização inicial',
+    completingConsentCta: 'Sincronizando dados...',
+    errSelectInstitution: 'Selecione uma instituição financeira para continuar.',
+    errExternalItemRequired: 'Informe o identificador do item retornado pelo agregador.',
+    step3SuccessTitle: 'Instituição conectada com sucesso',
+    step3RenewSuccessTitle: 'Consentimento renovado com sucesso',
+    step3SuccessSubtitle: (institutionName) =>
+      `${institutionName} foi sincronizado no seu livro-razão com deduplicação automática.`,
+    summaryAccountsUpdated: 'Contas atualizadas',
+    summaryReservesUpdated: 'Caixinhas / reservas',
+    summaryTransactionsIngested: 'Lançamentos ingeridos',
+    summaryTransactionsDeduplicated: 'Duplicados ignorados',
+    backToInstitutionsCta: 'Alterar instituição',
+    reserveModalTitle: 'Mapear Caixinha / Reserva',
+    reserveModalSubtitle: (institutionName) =>
+      `Vincule esta reserva de ${institutionName} ao seu plano patrimonial no QG Bank.`,
+    loadingMappingOptions: 'Carregando baldes e planos do espaço...',
+    currentBalanceLabel: 'Saldo sincronizado',
+    bucketSelectLabel: 'Balde de alocação (opcional)',
+    bucketNoneOption: 'Sem balde vinculado',
+    noBucketsAvailableHint:
+      'Nenhum balde configurado neste espaço ainda. Você pode criar baldes em "Baldes e Metas".',
+    recommendedBadge: 'Recomendado',
+    planHorizonLabel: 'Horizonte do plano (1 / 5 / 10 anos)',
+    planHorizonNoneOption: 'Sem horizonte definido',
+    planNoteSelectLabel: 'Nota de plano específica (opcional)',
+    planNoteNoneOption: 'Nenhuma nota vinculada',
+    noPlanNotesHint:
+      'Nenhuma nota de plano encontrada para este horizonte. Crie diretrizes em "Notas & Planos".',
+    autoSyncLabel: 'Sincronização automática de saldo',
+    autoSyncHint:
+      'Mantém o saldo desta reserva atualizado automaticamente a cada webhook ou sincronização.',
+    saveMappingCta: 'Salvar mapeamento',
+    savingMappingCta: 'Salvando mapeamento...',
   },
 };

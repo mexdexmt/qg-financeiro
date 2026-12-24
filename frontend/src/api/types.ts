@@ -1656,3 +1656,240 @@ export function isLoginSuccessResponse(
 ): res is LoginSuccessResponse {
   return 'user' in res && 'access_token' in res;
 }
+
+// ============================================================================
+// PHASE 5 (STAGE 10): OPEN FINANCE BRASIL & REGULATED BANK AGGREGATION
+// ============================================================================
+
+export type OpenFinanceProvider = 'pluggy' | 'belvo' | 'sandbox';
+
+export type OpenFinanceConnectionStatus =
+  | 'PENDING_CONSENT'
+  | 'CONNECTED'
+  | 'SYNCING'
+  | 'REQUIRES_REAUTH'
+  | 'EXPIRING_SOON'
+  | 'EXPIRED'
+  | 'ERROR'
+  | 'REVOKED';
+
+export type OpenFinanceConsentHealth =
+  | 'HEALTHY'
+  | 'EXPIRING_SOON'
+  | 'EXPIRED'
+  | 'REQUIRES_REAUTH'
+  | 'PENDING'
+  | 'REVOKED';
+
+export type OpenFinanceRevokeReason =
+  | 'USER_REVOKED'
+  | 'PROVIDER_REVOKED'
+  | 'CONSENT_EXPIRED'
+  | 'SECURITY_REVOKED';
+
+export type OpenFinanceExternalAccountType =
+  | 'CHECKING'
+  | 'SAVINGS'
+  | 'CREDIT_CARD'
+  | 'RESERVE_BOX'
+  | 'INVESTMENT';
+
+export type OpenFinanceLiquidityType = 'DAILY' | 'MATURITY' | 'NONE';
+
+export type OpenFinanceRecommendedBucketCategory =
+  | 'EMERGENCY_RESERVE'
+  | 'FIXED_INCOME'
+  | 'VARIABLE_INCOME'
+  | 'GOALS';
+
+export type OpenFinanceEventType =
+  | 'ITEM_CREATED'
+  | 'ITEM_UPDATED'
+  | 'TRANSACTIONS_CREATED'
+  | 'BALANCE_UPDATED'
+  | 'INVOICE_CLOSED'
+  | 'CONSENT_EXPIRING'
+  | 'CONSENT_REVOKED'
+  | 'MANUAL_SYNC';
+
+export type OpenFinanceSyncEventStatus =
+  | 'RECEIVED'
+  | 'PROCESSED'
+  | 'IGNORED_DUPLICATE'
+  | 'FAILED';
+
+export interface OpenFinanceProviderInfo {
+  provider: OpenFinanceProvider;
+  configured: boolean;
+  is_sandbox: boolean;
+}
+
+export interface OpenFinanceInstitution {
+  code: string;
+  name: string;
+  short_code: string;
+  brand_accent: string;
+  supported_products: OpenFinanceExternalAccountType[];
+  typical_reserve_product: string | null;
+}
+
+export interface ListOpenFinanceInstitutionsResponse {
+  providers: OpenFinanceProviderInfo[];
+  institutions: OpenFinanceInstitution[];
+}
+
+export interface OpenFinanceLinkedAccount {
+  id: string;
+  connection_id: string;
+  workspace_id: string;
+  external_account_id: string;
+  external_type: OpenFinanceExternalAccountType;
+  external_subtype: string;
+  product_name: string;
+  mask: string | null;
+  currency: string;
+  external_balance_cents: number;
+  credit_limit_cents: number | null;
+  statement_due_date: string | null;
+  yield_rate_bps: number | null;
+  liquidity_type: OpenFinanceLiquidityType;
+  is_reserve_box: boolean;
+  recommended_bucket_category: OpenFinanceRecommendedBucketCategory | null;
+  recommended_plan_horizon: NoteHorizon | null;
+  qg_account_id: string | null;
+  qg_card_id: string | null;
+  mapped_bucket_id: string | null;
+  mapped_plan_note_id: string | null;
+  mapped_plan_horizon: NoteHorizon | null;
+  auto_sync_enabled: boolean;
+  last_balance_synced_at: string | null;
+}
+
+export interface OpenFinanceConnection {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  visibility: Visibility;
+  provider: OpenFinanceProvider;
+  institution_code: string;
+  institution_name: string;
+  external_item_id: string | null;
+  external_consent_id: string | null;
+  consent_scopes: string[];
+  status: OpenFinanceConnectionStatus;
+  consent_health: OpenFinanceConsentHealth;
+  days_until_expiry: number | null;
+  consent_granted_at: string | null;
+  consent_expires_at: string | null;
+  last_synced_at: string | null;
+  last_sync_error: string | null;
+  revoked_at: string | null;
+  revoke_reason: OpenFinanceRevokeReason | null;
+  created_at: string;
+  updated_at: string;
+  linked_accounts: OpenFinanceLinkedAccount[];
+}
+
+export interface OpenFinanceSyncSummary {
+  accounts_updated: number;
+  reserves_updated: number;
+  transactions_ingested: number;
+  transactions_deduplicated: number;
+}
+
+export interface OpenFinanceSyncEvent {
+  id: string;
+  connection_id: string;
+  workspace_id: string;
+  provider: OpenFinanceProvider;
+  external_event_id: string;
+  event_type: OpenFinanceEventType;
+  status: OpenFinanceSyncEventStatus;
+  transactions_ingested: number;
+  transactions_deduplicated: number;
+  accounts_updated: number;
+  reserves_updated: number;
+  error_code: string | null;
+  received_at: string;
+  processed_at: string | null;
+}
+
+export interface StartOpenFinanceConnectRequest {
+  workspace_id: string;
+  institution_code: string;
+  provider?: OpenFinanceProvider;
+  visibility?: Visibility;
+  consent_days?: number;
+  scopes?: string[];
+}
+
+export interface StartOpenFinanceConnectResponse {
+  connection: OpenFinanceConnection;
+  connect_token: string;
+  widget_url: string;
+  expires_in: number;
+  sandbox_item_id: string | null;
+}
+
+export interface CompleteOpenFinanceConnectRequest {
+  external_item_id: string;
+  consent_days?: number;
+}
+
+export interface CompleteOpenFinanceConnectResponse {
+  connection: OpenFinanceConnection;
+  sync_summary: OpenFinanceSyncSummary;
+}
+
+export interface OpenFinanceConnectionsSummary {
+  connected_count: number;
+  expiring_soon_count: number;
+  total_bank_balance_cents: number;
+  total_reserves_cents: number;
+  mapped_reserves_count: number;
+}
+
+export interface ListOpenFinanceConnectionsResponse {
+  workspace_id: string;
+  summary: OpenFinanceConnectionsSummary;
+  connections: OpenFinanceConnection[];
+}
+
+export interface SyncOpenFinanceConnectionResponse {
+  connection: OpenFinanceConnection;
+  sync_summary: OpenFinanceSyncSummary;
+}
+
+export interface UpdateOpenFinanceLinkedAccountMappingRequest {
+  qg_account_id?: string | null;
+  mapped_bucket_id?: string | null;
+  mapped_plan_note_id?: string | null;
+  mapped_plan_horizon?: NoteHorizon | null;
+  auto_sync_enabled?: boolean;
+}
+
+export interface UpdateOpenFinanceLinkedAccountMappingResponse {
+  linked_account: OpenFinanceLinkedAccount;
+}
+
+export interface RenewOpenFinanceConnectionRequest {
+  consent_days?: number;
+}
+
+export interface RenewOpenFinanceConnectionResponse {
+  connection: OpenFinanceConnection;
+  connect_token: string;
+  widget_url: string;
+  expires_in: number;
+  sandbox_item_id: string | null;
+}
+
+export interface RevokeOpenFinanceConnectionResponse {
+  revoked: true;
+  connection_id: string;
+  revoked_at: string;
+}
+
+export interface ListOpenFinanceEventsResponse {
+  events: OpenFinanceSyncEvent[];
+}

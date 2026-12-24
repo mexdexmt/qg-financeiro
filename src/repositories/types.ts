@@ -8,6 +8,7 @@ import type { FamilyRepository, ImportRepository } from './m5-types';
 import type { Phase3aRepositories } from './m6-types';
 import type { Phase3bRepositories } from './m7-types';
 import type { IamRepository } from './m8-iam-types';
+import type { OpenFinanceRepository } from './m9-open-finance-types';
 
 export * from './m2-types';
 export * from './m3-types';
@@ -16,6 +17,7 @@ export * from './m5-types';
 export * from './m6-types';
 export * from './m7-types';
 export * from './m8-iam-types';
+export * from './m9-open-finance-types';
 
 export type WorkspaceType = 'PERSONAL' | 'FAMILY';
 export type WorkspaceRole = 'OWNER' | 'PARTNER' | 'VIEWER';
@@ -286,6 +288,7 @@ export interface M1Repositories {
   readonly phase3a: Phase3aRepositories;
   readonly phase3b: Phase3bRepositories;
   readonly iam: IamRepository;
+  readonly openFinance: OpenFinanceRepository;
 }
 
 // ============================================================================

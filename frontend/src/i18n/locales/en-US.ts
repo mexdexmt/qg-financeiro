@@ -50,6 +50,8 @@ export const enUS: TranslationDictionary = {
     bucketsShort: 'Goals',
     notes: 'Notes & Plans',
     notesShort: 'Notes',
+    openFinance: 'Open Finance',
+    openFinanceShort: 'Banks',
   },
   enums: {
     visibility: {
@@ -1316,6 +1318,28 @@ export const enUS: TranslationDictionary = {
     PASSKEY_NOT_FOUND: 'Passkey not found or already removed.',
     PASSKEY_CHALLENGE_EXPIRED:
       'The biometric challenge has expired. Please try again.',
+    OPEN_FINANCE_PROVIDER_NOT_CONFIGURED:
+      'The selected Open Finance aggregator is not configured on the server right now.',
+    OPEN_FINANCE_PROVIDER_NOT_SUPPORTED:
+      'This Open Finance provider is not supported on this instance.',
+    OPEN_FINANCE_INSTITUTION_NOT_SUPPORTED:
+      'Selected financial institution is not supported in the Open Finance catalog.',
+    OPEN_FINANCE_CONNECTION_NOT_FOUND:
+      'Bank connection not found or unavailable in this workspace.',
+    OPEN_FINANCE_LINKED_ACCOUNT_NOT_FOUND:
+      'Linked bank account or reserve not found in this workspace.',
+    OPEN_FINANCE_CONNECTION_REVOKED:
+      'This bank consent has already been revoked and cannot be synced.',
+    OPEN_FINANCE_CONSENT_EXPIRED:
+      'This bank consent has expired. Renew consent to resume syncing.',
+    OPEN_FINANCE_INVALID_WEBHOOK_SIGNATURE:
+      'Invalid Open Finance webhook cryptographic signature.',
+    OPEN_FINANCE_WEBHOOK_TIMESTAMP_EXPIRED:
+      'Webhook event rejected because its timestamp is outside the security window.',
+    OPEN_FINANCE_SYNC_IN_PROGRESS:
+      'A sync is already in progress for this institution. Please wait a moment.',
+    OPEN_FINANCE_MAPPING_CONFLICT:
+      'Could not save reserve mapping: verify the selected bucket or plan belongs to this workspace and visibility scope.',
     rateLimitWithWait: (seconds) =>
       `Too many requests. Please wait ${seconds}s before trying again.`,
     rateLimitGeneric: 'Too many requests. Please wait a moment and try again.',
@@ -1584,5 +1608,241 @@ export const enUS: TranslationDictionary = {
       'Every active session, including this browser, will be revoked immediately and you will need to sign in again.',
     confirmLogoutAllCta: 'Revoke all sessions',
     confirmLogoutAllBusyCta: 'Revoking...',
+  },
+  openFinance: {
+    title: 'Open Finance Brasil',
+    subtitle:
+      'Connect banks, cards, and reserve boxes via regulated aggregators with full consent control.',
+    connectBankCta: 'Connect institution',
+    readOnlyConnectHint: 'Only Owners and Partners can connect or manage bank links.',
+    loadingData: 'Loading Open Finance connections...',
+    kpiConnectedTitle: 'Connected institutions',
+    kpiConnectedSub: (count) =>
+      count === 1 ? '1 active consent' : `${count} active consents`,
+    kpiConnectedNone: 'No connected institutions',
+    kpiBankBalanceTitle: 'Aggregated bank balance',
+    kpiBankBalanceSub: 'Synced accounts & reserves',
+    kpiReservesTitle: 'Reserves & Boxes',
+    kpiReservesMappedSub: (mapped, total) =>
+      total === 0
+        ? 'No reserve boxes detected'
+        : `${mapped} of ${total} mapped to buckets/plans`,
+    kpiConsentHealthTitle: 'Consent health',
+    healthSummaryHealthy: 'Healthy',
+    healthSummaryExpiring: (count) =>
+      count === 1 ? '1 expiring soon' : `${count} expiring soon`,
+    healthSummaryAttention: 'Needs attention',
+    healthSummaryNone: 'No connections',
+    healthDetailAllGood: 'All active consents are valid and up to date.',
+    healthDetailRenewSoon: 'Renew before expiry to keep automatic syncing uninterrupted.',
+    healthDetailActionRequired: 'Some consents are expired or require re-authorization.',
+    healthDetailConnectFirst: 'Connect your first regulated bank to get started.',
+    providerLabel: {
+      pluggy: 'Open Finance · Pluggy',
+      belvo: 'Open Finance · Belvo',
+      sandbox: 'Open Finance · Sandbox',
+    },
+    providerShort: {
+      pluggy: 'Pluggy',
+      belvo: 'Belvo',
+      sandbox: 'Sandbox',
+    },
+    providerSandboxBadge: 'Sandbox mode',
+    providerUnconfiguredBadge: 'Not configured',
+    consentHealth: {
+      HEALTHY: 'Connected',
+      EXPIRING_SOON: 'Expiring soon',
+      EXPIRED: 'Expired',
+      REQUIRES_REAUTH: 'Reauthorize',
+      PENDING: 'Pending',
+      REVOKED: 'Revoked',
+    },
+    connectionStatus: {
+      PENDING_CONSENT: 'Pending consent',
+      CONNECTED: 'Connected',
+      SYNCING: 'Syncing',
+      REQUIRES_REAUTH: 'Reauthorization required',
+      EXPIRING_SOON: 'Expiring soon',
+      EXPIRED: 'Expired',
+      ERROR: 'Sync error',
+      REVOKED: 'Revoked',
+    },
+    externalAccountType: {
+      CHECKING: 'Checking Account',
+      SAVINGS: 'Savings',
+      CREDIT_CARD: 'Credit Card',
+      RESERVE_BOX: 'Reserve Box',
+      INVESTMENT: 'Investment',
+    },
+    liquidityType: {
+      DAILY: 'Daily Liquidity',
+      MATURITY: 'At Maturity',
+      NONE: 'Standard liquidity',
+    },
+    revokeReason: {
+      USER_REVOKED: 'Revoked by user',
+      PROVIDER_REVOKED: 'Revoked by institution',
+      CONSENT_EXPIRED: 'Consent expired',
+      SECURITY_REVOKED: 'Revoked for security',
+    },
+    eventType: {
+      ITEM_CREATED: 'Connection created',
+      ITEM_UPDATED: 'Institution updated',
+      TRANSACTIONS_CREATED: 'New transactions received',
+      BALANCE_UPDATED: 'Balances updated',
+      INVOICE_CLOSED: 'Statement closed',
+      CONSENT_EXPIRING: 'Consent expiring notice',
+      CONSENT_REVOKED: 'Consent revoked',
+      MANUAL_SYNC: 'Manual sync',
+    },
+    eventStatus: {
+      RECEIVED: 'Received',
+      PROCESSED: 'Processed',
+      IGNORED_DUPLICATE: 'Duplicate ignored',
+      FAILED: 'Failed',
+    },
+    connectionsSectionTitle: 'Connected Institutions & Consents',
+    connectionsSectionSubtitle:
+      'Monitor Open Finance consent validity, sync balances on demand, or revoke access at any time.',
+    showRevokedToggle: 'Show revoked consents',
+    emptyConnectionsTitle: 'No financial institutions connected yet',
+    emptyConnectionsBody:
+      'Connect Itaú, C6 Bank, Mercado Pago, Nubank, or Inter via Open Finance Brasil to sync balances, transactions, and reserve boxes automatically — without ever sharing bank passwords.',
+    emptyConnectionsCta: 'Connect your first institution',
+    consentExpiresOn: (dateText) => `Expires ${dateText}`,
+    daysRemainingBadge: (days) =>
+      days === 1 ? '1 day left' : `${days} days left`,
+    expiredBadge: 'Consent expired',
+    pendingConsentNotice:
+      'Consent started and awaiting final authorization with your bank.',
+    lastSyncedAt: (dateTimeText) => `Last synced: ${dateTimeText}`,
+    neverSynced: 'Not synced yet',
+    revokedOn: (dateText) => `Revoked ${dateText}`,
+    linkedAccountsHeading: (count) =>
+      count === 1 ? '1 linked product' : `${count} linked products`,
+    noLinkedAccountsYet: 'No synced products on this connection yet.',
+    creditLimitInline: 'Limit:',
+    dueDateInline: (dateText) => `Due ${dateText}`,
+    cdiYieldBadge: (rateText) => `${rateText} CDI`,
+    autoSyncOnBadge: 'Auto-sync on',
+    autoSyncOffBadge: 'Auto-sync paused',
+    syncNowCta: 'Sync now',
+    syncingNowCta: 'Syncing...',
+    renewConsentCta: 'Renew consent',
+    renewingConsentCta: 'Starting renewal...',
+    completeConsentCta: 'Complete authorization',
+    revokeConsentCta: 'Revoke consent',
+    syncSuccessToast: (accounts, reserves, ingested, deduplicated) =>
+      `Sync complete: ${accounts} accounts, ${reserves} reserves, ${ingested} new transactions (${deduplicated} deduplicated).`,
+    revokeSuccessToast: (institutionName) =>
+      `Consent for ${institutionName} was revoked immediately. Historical ledger entries remain preserved.`,
+    confirmRevokeTitle: (institutionName) =>
+      `Revoke consent for ${institutionName}?`,
+    confirmRevokeImpact:
+      'Automatic syncing will stop immediately and encrypted connection credentials will be wiped. Transactions already imported into your ledger remain intact.',
+    confirmRevokeCta: 'Revoke consent',
+    confirmRevokingCta: 'Revoking...',
+    reservesSectionTitle: 'Automatic Reserves & Savings Boxes',
+    reservesSectionSubtitle:
+      'Daily-liquidity boxes and fixed-income reserves detected across your banks. Map each reserve to your Allocation Bucket and 1/5/10-year Plan.',
+    emptyReservesTitle: 'No reserves or savings boxes detected yet',
+    emptyReservesBody:
+      'Once you connect banks like Mercado Pago, C6 Bank, Itaú, Nubank, or Inter, detected Caixinhas, Cofrinhos, and Daily Liquidity CDBs will automatically appear here for mapping.',
+    mappedBucketLabel: 'Bucket:',
+    unmappedBucketLabel: 'Unmapped bucket',
+    mappedPlanLabel: 'Plan:',
+    unmappedPlanLabel: 'Unmapped plan',
+    recommendedHint: (bucketCategory, horizon) =>
+      `Suggested match: ${bucketCategory} · ${horizon} horizon`,
+    mapReserveCta: 'Map to Bucket / Plan',
+    editMappingCta: 'Edit mapping',
+    mappingSavedToast: (productName) =>
+      `Mapping for "${productName}" saved successfully.`,
+    eventsSectionTitle: 'Recent Events & Webhooks',
+    eventsSectionSubtitle:
+      'Real-time audit trail of signed webhook deliveries and manual syncs with automatic deduplication.',
+    eventsCountBadge: (count) => (count === 1 ? '1 event' : `${count} events`),
+    eventsExpandAria: 'Expand recent events',
+    eventsCollapseAria: 'Collapse recent events',
+    eventsEmpty: 'No sync or webhook events recorded yet.',
+    eventMetricsLine: (ingested, deduplicated, accounts, reserves) =>
+      `${ingested} ingested · ${deduplicated} deduplicated · ${accounts} accounts · ${reserves} reserves`,
+    eventErrorPrefix: (code) => `Error: ${code}`,
+    connectModalTitle: 'Connect Institution via Open Finance',
+    connectModalSubtitle:
+      'Select your bank and consent validity period to start a regulated connection.',
+    renewModalTitle: 'Renew Open Finance Consent',
+    renewModalSubtitle: (institutionName) =>
+      `Securely re-authorize data sharing for ${institutionName}.`,
+    step1Label: '1. Institution',
+    step2Label: '2. Authorize',
+    step3Label: '3. Synced',
+    zeroPasswordNoticeTitle: 'Open Finance Brasil Protection — Zero bank passwords',
+    zeroPasswordNoticeBody:
+      'You authenticate directly with your bank — QG Bank never asks for your banking password, PIN, or card CVV.',
+    selectInstitutionLabel: 'Financial institution',
+    searchInstitutionPlaceholder: 'Search bank (e.g., Itaú, C6, Mercado Pago, Nubank)...',
+    noInstitutionsMatching: 'No institutions match your search.',
+    loadingInstitutions: 'Loading Open Finance institution catalog...',
+    typicalReservePrefix: (product) => `Typical reserve: ${product}`,
+    providerSelectLabel: 'Open Finance aggregator',
+    noProvidersConfiguredError:
+      'No Open Finance aggregator is currently configured on the server.',
+    consentDurationLabel: 'Consent validity',
+    consentDaysOption: (days) => `${days} days`,
+    visibilityLabel: 'Workspace visibility',
+    visibilityPrivateHint: 'Visible only to you.',
+    visibilitySharedHint: 'Shared with Family workspace members.',
+    startConnectCta: 'Continue to authorization',
+    startingConnectCta: 'Starting secure session...',
+    step2Heading: 'Authorize your bank consent',
+    step2RenewHeading: 'Complete consent renewal',
+    step2SandboxDesc:
+      'In Sandbox mode you can simulate regulated bank authorization in 1 click without passwords, loading realistic accounts, cards, reserves, and transactions.',
+    step2LiveDesc:
+      'Open the official regulated aggregator widget below to authenticate directly with your bank. Once complete, your data syncs via webhook or by confirming the returned item ID.',
+    sandboxOneClickCta: 'Authorize consent in Sandbox mode',
+    sandboxAuthorizingCta: 'Authorizing & syncing...',
+    openWidgetCta: 'Open regulated aggregator widget',
+    unsafeWidgetUrlError:
+      'The widget URL returned by the server failed HTTPS security validation.',
+    manualItemIdLabel: 'Item ID returned by the widget (optional)',
+    manualItemIdPlaceholder: 'e.g. item_abc123...',
+    manualItemIdHint:
+      'If the aggregator widget returned an item identifier upon completion, paste it here to finish immediately.',
+    completeLiveConsentCta: 'Complete initial sync',
+    completingConsentCta: 'Syncing bank data...',
+    errSelectInstitution: 'Select a financial institution to continue.',
+    errExternalItemRequired: 'Enter the external item identifier returned by the aggregator.',
+    step3SuccessTitle: 'Institution connected successfully',
+    step3RenewSuccessTitle: 'Consent renewed successfully',
+    step3SuccessSubtitle: (institutionName) =>
+      `${institutionName} is now synced into your ledger with automatic deduplication.`,
+    summaryAccountsUpdated: 'Accounts updated',
+    summaryReservesUpdated: 'Reserves / boxes',
+    summaryTransactionsIngested: 'Transactions ingested',
+    summaryTransactionsDeduplicated: 'Duplicates skipped',
+    backToInstitutionsCta: 'Change institution',
+    reserveModalTitle: 'Map Reserve / Savings Box',
+    reserveModalSubtitle: (institutionName) =>
+      `Link this ${institutionName} reserve to your wealth buckets and long-term plan.`,
+    loadingMappingOptions: 'Loading workspace buckets and plans...',
+    currentBalanceLabel: 'Synced balance',
+    bucketSelectLabel: 'Allocation bucket (optional)',
+    bucketNoneOption: 'No bucket linked',
+    noBucketsAvailableHint:
+      'No allocation buckets configured in this workspace yet. Create them under "Buckets & Goals".',
+    recommendedBadge: 'Recommended',
+    planHorizonLabel: 'Plan horizon (1 / 5 / 10 years)',
+    planHorizonNoneOption: 'No horizon selected',
+    planNoteSelectLabel: 'Specific plan note (optional)',
+    planNoteNoneOption: 'No plan note linked',
+    noPlanNotesHint:
+      'No plan notes found for this horizon. Create directives under "Notes & Plans".',
+    autoSyncLabel: 'Automatic balance sync',
+    autoSyncHint:
+      'Keeps this reserve balance updated automatically on every webhook or sync.',
+    saveMappingCta: 'Save mapping',
+    savingMappingCta: 'Saving mapping...',
   },
 };

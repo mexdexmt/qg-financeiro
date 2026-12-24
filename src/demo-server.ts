@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import { createApp } from './app';
-import { loadEnv } from './config/env';
+import { loadEnv, type Env } from './config/env';
+import { OPEN_FINANCE_DEFAULT_SCOPES, type OpenFinanceProvider } from './domain/open-finance';
 import {
   createInMemoryM1Repositories,
   type InMemoryM1Repositories,
@@ -8,6 +10,11 @@ import {
   computeCardPurchaseRequestHash,
   computeTransactionRequestHash,
 } from './repositories/types';
+import { createIamCryptoService } from './security/crypto.service';
+import {
+  createDefaultOpenFinanceProviders,
+  type OpenFinanceAggregatorClient,
+} from './security/open-finance-provider';
 import { hashPassword } from './security/password';
 
 export const DEMO_USER_EMAIL = 'demo@qgfinanceiro.local';
@@ -46,15 +53,24 @@ function demoCurrentYearMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
-export async function seedDemoRepositories(): Promise<{
+export async function seedDemoRepositories(seedEnv?: Env): Promise<{
   readonly repositories: InMemoryM1Repositories;
+  readonly openFinanceProviders: Partial<Record<OpenFinanceProvider, OpenFinanceAggregatorClient>>;
   readonly userId: string;
   readonly workspaceId: string;
   readonly familyWorkspaceId: string;
 }> {
   assertNotProduction();
 
+  const resolvedEnv =
+    seedEnv ??
+    loadEnv({
+      ...process.env,
+      NODE_ENV: 'development',
+    });
   const repositories = createInMemoryM1Repositories();
+  const openFinanceProviders = createDefaultOpenFinanceProviders(resolvedEnv);
+  const cryptoService = createIamCryptoService(resolvedEnv.IAM_ENCRYPTION_KEY);
   const passwordHash = await hashPassword(DEMO_USER_PASSWORD);
 
   const registered = await repositories.auth.registerUserWithPersonalWorkspace({
@@ -652,7 +668,7 @@ export async function seedDemoRepositories(): Promise<{
   });
 
   // Personal 1y / 5y / 10y plans (Phase 3C 'document' format with headings, bullets & checklists)
-  await repositories.phase3a.notes.createNote({
+  const personalPlan1yNote = await repositories.phase3a.notes.createNote({
     workspaceId,
     authorUserId: userId,
     scope: 'personal',
@@ -954,7 +970,145 @@ export async function seedDemoRepositories(): Promise<{
     ipHash: null,
   });
 
-  return { repositories, userId, workspaceId, familyWorkspaceId: familyWorkspace.id };
+  // 12. Seed Phase 5 Open Finance Brasil Sandbox Connections (Itaú + Mercado Pago)
+  const sandboxProvider = openFinanceProviders.sandbox;
+  if (sandboxProvider !== undefined && sandboxProvider.isConfigured) {
+    // 12a. Itaú Unibanco — Cofrinho CDB Liquidez Diária mapped to Emergency Reserve bucket + 1y plan
+    const itauSession = await sandboxProvider.createConnectSession({
+      workspaceId,
+      userId,
+      institutionCode: 'itau',
+      consentDays: 365,
+    });
+    const itauConnId = crypto.randomUUID();
+    await repositories.openFinance.createPendingConnection({
+      id: itauConnId,
+      workspaceId,
+      ownerUserId: userId,
+      visibility: 'PRIVATE',
+      provider: 'sandbox',
+      institutionCode: 'itau',
+      institutionName: 'Itaú Unibanco',
+      externalConsentId: itauSession.externalConsentId,
+      consentScopes: [...OPEN_FINANCE_DEFAULT_SCOPES],
+      credentialsEncrypted: cryptoService.encrypt(
+        JSON.stringify({
+          provider: 'sandbox',
+          connectToken: itauSession.connectToken,
+          externalConsentId: itauSession.externalConsentId,
+          consentDays: 365,
+        }),
+        `of_conn:${workspaceId}:${itauConnId}`,
+      ),
+      ipHash: null,
+    });
+
+    if (itauSession.sandboxItemId !== undefined) {
+      const itauSnapshot = await sandboxProvider.fetchConnectionSnapshot({
+        externalItemId: itauSession.sandboxItemId,
+        institutionCode: 'itau',
+        consentDays: 365,
+      });
+      const itauSynced = await repositories.openFinance.syncConnectionSnapshot({
+        connectionId: itauConnId,
+        actorUserId: userId,
+        snapshot: itauSnapshot,
+        credentialsEncrypted: cryptoService.encrypt(
+          JSON.stringify({
+            provider: 'sandbox',
+            externalItemId: itauSnapshot.externalItemId,
+            externalConsentId: itauSnapshot.externalConsentId,
+            consentDays: 365,
+          }),
+          `of_conn:${workspaceId}:${itauConnId}`,
+        ),
+        isInitialCompletion: true,
+        eventType: 'ITEM_CREATED',
+        externalEventId: `demo-seed-itau-${itauConnId}`,
+        payloadHash: crypto.createHash('sha256').update(`demo-itau:${itauConnId}`).digest('hex'),
+        ipHash: null,
+      });
+
+      const itauReserve = itauSynced.connection.linkedAccounts.find(
+        (acct) => acct.externalType === 'RESERVE_BOX',
+      );
+      if (itauReserve !== undefined) {
+        await repositories.openFinance.updateLinkedAccountMapping({
+          linkedAccountId: itauReserve.id,
+          userId,
+          mappedBucketId: emergencyBucketId,
+          mappedPlanNoteId: personalPlan1yNote.id,
+          mappedPlanHorizon: '1y',
+          ipHash: null,
+        });
+      }
+    }
+
+    // 12b. Mercado Pago — Caixinha 105% CDI ready to inspect & remap in UI
+    const mpSession = await sandboxProvider.createConnectSession({
+      workspaceId,
+      userId,
+      institutionCode: 'mercado_pago',
+      consentDays: 180,
+    });
+    const mpConnId = crypto.randomUUID();
+    await repositories.openFinance.createPendingConnection({
+      id: mpConnId,
+      workspaceId,
+      ownerUserId: userId,
+      visibility: 'PRIVATE',
+      provider: 'sandbox',
+      institutionCode: 'mercado_pago',
+      institutionName: 'Mercado Pago',
+      externalConsentId: mpSession.externalConsentId,
+      consentScopes: [...OPEN_FINANCE_DEFAULT_SCOPES],
+      credentialsEncrypted: cryptoService.encrypt(
+        JSON.stringify({
+          provider: 'sandbox',
+          connectToken: mpSession.connectToken,
+          externalConsentId: mpSession.externalConsentId,
+          consentDays: 180,
+        }),
+        `of_conn:${workspaceId}:${mpConnId}`,
+      ),
+      ipHash: null,
+    });
+
+    if (mpSession.sandboxItemId !== undefined) {
+      const mpSnapshot = await sandboxProvider.fetchConnectionSnapshot({
+        externalItemId: mpSession.sandboxItemId,
+        institutionCode: 'mercado_pago',
+        consentDays: 180,
+      });
+      await repositories.openFinance.syncConnectionSnapshot({
+        connectionId: mpConnId,
+        actorUserId: userId,
+        snapshot: mpSnapshot,
+        credentialsEncrypted: cryptoService.encrypt(
+          JSON.stringify({
+            provider: 'sandbox',
+            externalItemId: mpSnapshot.externalItemId,
+            externalConsentId: mpSnapshot.externalConsentId,
+            consentDays: 180,
+          }),
+          `of_conn:${workspaceId}:${mpConnId}`,
+        ),
+        isInitialCompletion: true,
+        eventType: 'ITEM_CREATED',
+        externalEventId: `demo-seed-mp-${mpConnId}`,
+        payloadHash: crypto.createHash('sha256').update(`demo-mp:${mpConnId}`).digest('hex'),
+        ipHash: null,
+      });
+    }
+  }
+
+  return {
+    repositories,
+    openFinanceProviders,
+    userId,
+    workspaceId,
+    familyWorkspaceId: familyWorkspace.id,
+  };
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
@@ -988,11 +1142,12 @@ async function startDemoServer(): Promise<void> {
       process.env['WEBAUTHN_ORIGINS'] ?? 'http://localhost:5173,http://127.0.0.1:5173',
   });
 
-  const { repositories } = await seedDemoRepositories();
+  const { repositories, openFinanceProviders } = await seedDemoRepositories(env);
   const app = createApp({
     env,
     checkDb: async () => true,
     repositories,
+    openFinanceProviders,
     mfaEmailSender: async ({ email, code, purpose }) => {
       console.log(`[qg-financeiro:demo:mfa-email] (${purpose}) -> ${email}: code ${code}`);
     },

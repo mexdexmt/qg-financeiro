@@ -7,6 +7,7 @@ import {
   resolveIamRateLimitSettings,
   type IamRateLimitOverrides,
 } from './domain/iam-errors';
+import type { OpenFinanceProvider } from './domain/open-finance';
 import { HttpError } from './http/errors';
 import { logger } from './logging/logger';
 import { createAuthMiddleware } from './middleware/auth';
@@ -41,10 +42,19 @@ import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
 import { createImportsRouter } from './routes/imports';
 import { createMeRouter } from './routes/me';
 import { createNotesRouter } from './routes/notes';
+import {
+  createOpenFinanceRouter,
+  createOpenFinanceWebhookRouter,
+  type OpenFinanceRateLimitOverrides,
+} from './routes/open-finance';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
 import { createIamCryptoService } from './security/crypto.service';
 import type { OAuthProviderClient } from './security/oauth-oidc';
+import {
+  createDefaultOpenFinanceProviders,
+  type OpenFinanceAggregatorClient,
+} from './security/open-finance-provider';
 
 export interface CreateAppOptions {
   readonly env?: Env;
@@ -53,6 +63,8 @@ export interface CreateAppOptions {
   readonly rateLimits?: RateLimitOverrides;
   readonly iamRateLimits?: IamRateLimitOverrides;
   readonly oauthProviders?: Partial<Record<OAuthProvider, OAuthProviderClient>>;
+  readonly openFinanceProviders?: Partial<Record<OpenFinanceProvider, OpenFinanceAggregatorClient>>;
+  readonly openFinanceRateLimits?: OpenFinanceRateLimitOverrides;
   readonly securityAlertHook?: SecurityAlertHook;
   readonly mfaEmailSender?: MfaEmailSender;
   readonly nowProvider?: () => Date;
@@ -145,6 +157,23 @@ export function createApp(options: CreateAppOptions = {}): Express {
       keyFn: (req) => `api:user:${req.auth?.userId ?? extractClientIp(req)}`,
     },
   ]);
+
+  const openFinanceProviders =
+    options.openFinanceProviders ?? createDefaultOpenFinanceProviders(env);
+
+  // Phase 5 (Stage 10) Open Finance signed webhooks:
+  // Mounted BEFORE global express.json() so HMAC-SHA256 verification runs over exact raw bytes.
+  app.use(
+    '/api/v1/open-finance/webhooks',
+    express.raw({ type: ['application/json', 'application/*+json'], limit: '256kb' }),
+    createOpenFinanceWebhookRouter({
+      env,
+      openFinanceRepo: repositories.openFinance,
+      providers: openFinanceProviders,
+      rateLimits: options.openFinanceRateLimits,
+      nowProvider: options.nowProvider,
+    }),
+  );
 
   // Scoped 768kb JSON body limit ONLY for authenticated bank statement imports (QG-SEC-034):
   // Mounted BEFORE the strict global 100kb JSON parser, gated behind preAuthIpRateLimiter -> requireAuth -> apiRateLimiter
@@ -362,6 +391,21 @@ export function createApp(options: CreateAppOptions = {}): Express {
     requireAuth,
     apiRateLimiter,
     createGoalsRouter({ goalsRepo: repositories.goals }),
+  );
+  app.use(
+    '/api/v1/open-finance',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createOpenFinanceRouter({
+      env,
+      openFinanceRepo: repositories.openFinance,
+      cryptoService: iamCryptoService,
+      requireStepUp: stepUpGuard,
+      providers: openFinanceProviders,
+      rateLimits: options.openFinanceRateLimits,
+      nowProvider: options.nowProvider,
+    }),
   );
 
   app.use((_req, res) => {

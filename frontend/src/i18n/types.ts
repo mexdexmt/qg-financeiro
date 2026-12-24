@@ -14,6 +14,14 @@ import type {
   NoteHorizon,
   NoteScope,
   NoteSourceType,
+  OpenFinanceConnectionStatus,
+  OpenFinanceConsentHealth,
+  OpenFinanceEventType,
+  OpenFinanceExternalAccountType,
+  OpenFinanceLiquidityType,
+  OpenFinanceProvider,
+  OpenFinanceRevokeReason,
+  OpenFinanceSyncEventStatus,
   StatementStatus,
   Visibility,
   WorkspaceRole,
@@ -71,6 +79,8 @@ export interface TranslationDictionary {
     bucketsShort: string;
     notes: string;
     notesShort: string;
+    openFinance: string;
+    openFinanceShort: string;
   };
   enums: {
     visibility: Record<Visibility, string>;
@@ -1181,6 +1191,18 @@ export interface TranslationDictionary {
     MFA_CHALLENGE_EXPIRED: string;
     PASSKEY_NOT_FOUND: string;
     PASSKEY_CHALLENGE_EXPIRED: string;
+    // Phase 5 (Stage 10) Open Finance Brasil semantic error codes
+    OPEN_FINANCE_PROVIDER_NOT_CONFIGURED: string;
+    OPEN_FINANCE_PROVIDER_NOT_SUPPORTED: string;
+    OPEN_FINANCE_INSTITUTION_NOT_SUPPORTED: string;
+    OPEN_FINANCE_CONNECTION_NOT_FOUND: string;
+    OPEN_FINANCE_LINKED_ACCOUNT_NOT_FOUND: string;
+    OPEN_FINANCE_CONNECTION_REVOKED: string;
+    OPEN_FINANCE_CONSENT_EXPIRED: string;
+    OPEN_FINANCE_INVALID_WEBHOOK_SIGNATURE: string;
+    OPEN_FINANCE_WEBHOOK_TIMESTAMP_EXPIRED: string;
+    OPEN_FINANCE_SYNC_IN_PROGRESS: string;
+    OPEN_FINANCE_MAPPING_CONFLICT: string;
     rateLimitWithWait: (seconds: number) => string;
     rateLimitGeneric: string;
     validationPrefix: (summary: string) => string;
@@ -1428,5 +1450,166 @@ export interface TranslationDictionary {
     confirmLogoutAllImpact: string;
     confirmLogoutAllCta: string;
     confirmLogoutAllBusyCta: string;
+  };
+  openFinance: {
+    title: string;
+    subtitle: string;
+    connectBankCta: string;
+    readOnlyConnectHint: string;
+    loadingData: string;
+    kpiConnectedTitle: string;
+    kpiConnectedSub: (count: number) => string;
+    kpiConnectedNone: string;
+    kpiBankBalanceTitle: string;
+    kpiBankBalanceSub: string;
+    kpiReservesTitle: string;
+    kpiReservesMappedSub: (mapped: number, total: number) => string;
+    kpiConsentHealthTitle: string;
+    healthSummaryHealthy: string;
+    healthSummaryExpiring: (count: number) => string;
+    healthSummaryAttention: string;
+    healthSummaryNone: string;
+    healthDetailAllGood: string;
+    healthDetailRenewSoon: string;
+    healthDetailActionRequired: string;
+    healthDetailConnectFirst: string;
+    providerLabel: Record<OpenFinanceProvider, string>;
+    providerShort: Record<OpenFinanceProvider, string>;
+    providerSandboxBadge: string;
+    providerUnconfiguredBadge: string;
+    consentHealth: Record<OpenFinanceConsentHealth, string>;
+    connectionStatus: Record<OpenFinanceConnectionStatus, string>;
+    externalAccountType: Record<OpenFinanceExternalAccountType, string>;
+    liquidityType: Record<OpenFinanceLiquidityType, string>;
+    revokeReason: Record<OpenFinanceRevokeReason, string>;
+    eventType: Record<OpenFinanceEventType, string>;
+    eventStatus: Record<OpenFinanceSyncEventStatus, string>;
+    connectionsSectionTitle: string;
+    connectionsSectionSubtitle: string;
+    showRevokedToggle: string;
+    emptyConnectionsTitle: string;
+    emptyConnectionsBody: string;
+    emptyConnectionsCta: string;
+    consentExpiresOn: (dateText: string) => string;
+    daysRemainingBadge: (days: number) => string;
+    expiredBadge: string;
+    pendingConsentNotice: string;
+    lastSyncedAt: (dateTimeText: string) => string;
+    neverSynced: string;
+    revokedOn: (dateText: string) => string;
+    linkedAccountsHeading: (count: number) => string;
+    noLinkedAccountsYet: string;
+    creditLimitInline: string;
+    dueDateInline: (dateText: string) => string;
+    cdiYieldBadge: (rateText: string) => string;
+    autoSyncOnBadge: string;
+    autoSyncOffBadge: string;
+    syncNowCta: string;
+    syncingNowCta: string;
+    renewConsentCta: string;
+    renewingConsentCta: string;
+    completeConsentCta: string;
+    revokeConsentCta: string;
+    syncSuccessToast: (
+      accounts: number,
+      reserves: number,
+      ingested: number,
+      deduplicated: number,
+    ) => string;
+    revokeSuccessToast: (institutionName: string) => string;
+    confirmRevokeTitle: (institutionName: string) => string;
+    confirmRevokeImpact: string;
+    confirmRevokeCta: string;
+    confirmRevokingCta: string;
+    reservesSectionTitle: string;
+    reservesSectionSubtitle: string;
+    emptyReservesTitle: string;
+    emptyReservesBody: string;
+    mappedBucketLabel: string;
+    unmappedBucketLabel: string;
+    mappedPlanLabel: string;
+    unmappedPlanLabel: string;
+    recommendedHint: (bucketCategory: string, horizon: string) => string;
+    mapReserveCta: string;
+    editMappingCta: string;
+    mappingSavedToast: (productName: string) => string;
+    eventsSectionTitle: string;
+    eventsSectionSubtitle: string;
+    eventsCountBadge: (count: number) => string;
+    eventsExpandAria: string;
+    eventsCollapseAria: string;
+    eventsEmpty: string;
+    eventMetricsLine: (
+      ingested: number,
+      deduplicated: number,
+      accounts: number,
+      reserves: number,
+    ) => string;
+    eventErrorPrefix: (code: string) => string;
+    // ConnectBankModal
+    connectModalTitle: string;
+    connectModalSubtitle: string;
+    renewModalTitle: string;
+    renewModalSubtitle: (institutionName: string) => string;
+    step1Label: string;
+    step2Label: string;
+    step3Label: string;
+    zeroPasswordNoticeTitle: string;
+    zeroPasswordNoticeBody: string;
+    selectInstitutionLabel: string;
+    searchInstitutionPlaceholder: string;
+    noInstitutionsMatching: string;
+    loadingInstitutions: string;
+    typicalReservePrefix: (product: string) => string;
+    providerSelectLabel: string;
+    noProvidersConfiguredError: string;
+    consentDurationLabel: string;
+    consentDaysOption: (days: number) => string;
+    visibilityLabel: string;
+    visibilityPrivateHint: string;
+    visibilitySharedHint: string;
+    startConnectCta: string;
+    startingConnectCta: string;
+    step2Heading: string;
+    step2RenewHeading: string;
+    step2SandboxDesc: string;
+    step2LiveDesc: string;
+    sandboxOneClickCta: string;
+    sandboxAuthorizingCta: string;
+    openWidgetCta: string;
+    unsafeWidgetUrlError: string;
+    manualItemIdLabel: string;
+    manualItemIdPlaceholder: string;
+    manualItemIdHint: string;
+    completeLiveConsentCta: string;
+    completingConsentCta: string;
+    errSelectInstitution: string;
+    errExternalItemRequired: string;
+    step3SuccessTitle: string;
+    step3RenewSuccessTitle: string;
+    step3SuccessSubtitle: (institutionName: string) => string;
+    summaryAccountsUpdated: string;
+    summaryReservesUpdated: string;
+    summaryTransactionsIngested: string;
+    summaryTransactionsDeduplicated: string;
+    backToInstitutionsCta: string;
+    // ReserveMappingModal
+    reserveModalTitle: string;
+    reserveModalSubtitle: (institutionName: string) => string;
+    loadingMappingOptions: string;
+    currentBalanceLabel: string;
+    bucketSelectLabel: string;
+    bucketNoneOption: string;
+    noBucketsAvailableHint: string;
+    recommendedBadge: string;
+    planHorizonLabel: string;
+    planHorizonNoneOption: string;
+    planNoteSelectLabel: string;
+    planNoteNoneOption: string;
+    noPlanNotesHint: string;
+    autoSyncLabel: string;
+    autoSyncHint: string;
+    saveMappingCta: string;
+    savingMappingCta: string;
   };
 }

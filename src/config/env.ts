@@ -20,6 +20,12 @@ const DEV_DEFAULT_IAM_ENCRYPTION_KEY =
   '9f3c7e1a5b8d204f6e9a1c3b7d5f802e4a6c9e1b3d5f7082a4c6e8f012345678';
 const DEV_DEFAULT_IAM_ENCRYPTION_KEY_BUF = Buffer.from(DEV_DEFAULT_IAM_ENCRYPTION_KEY, 'hex');
 
+// Deterministic dev/test-only Open Finance sandbox webhook secret — disabled in production.
+const DEV_DEFAULT_OPEN_FINANCE_SANDBOX_WEBHOOK_SECRET =
+  'dev_only_open_finance_sandbox_webhook_secret_2026_0123456789abcdef';
+const DEFAULT_PLUGGY_API_BASE_URL = 'https://api.pluggy.ai';
+const DEFAULT_BELVO_API_BASE_URL = 'https://api.belvo.com';
+
 const MIN_JWT_TTL_SECONDS = 60;
 const MAX_JWT_TTL_SECONDS = 3_600;
 const DEFAULT_JWT_TTL_LABEL = '15m';
@@ -330,6 +336,28 @@ const rawEnvSchema = z
     OAUTH_APPLE_KEY_ID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     OAUTH_APPLE_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     OAUTH_APPLE_REDIRECT_URI: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    // Phase 5 (Stage 10) Open Finance Brasil configuration
+    OPEN_FINANCE_SANDBOX_ENABLED: optionalBooleanFromEnv,
+    OPEN_FINANCE_DEFAULT_CONSENT_DAYS: intFromEnv(30, 365, 365),
+    OPEN_FINANCE_WEBHOOK_TOLERANCE_SECONDS: intFromEnv(30, 900, 300),
+    OPEN_FINANCE_SANDBOX_WEBHOOK_SECRET: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().min(1).optional(),
+    ),
+    PLUGGY_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    PLUGGY_CLIENT_SECRET: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    PLUGGY_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    PLUGGY_API_BASE_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().min(1).default(DEFAULT_PLUGGY_API_BASE_URL),
+    ),
+    BELVO_SECRET_ID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    BELVO_SECRET_PASSWORD: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    BELVO_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    BELVO_API_BASE_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().min(1).default(DEFAULT_BELVO_API_BASE_URL),
+    ),
   })
   .superRefine((data, ctx) => {
     const corsError = validateOriginList(data.CORS_ORIGIN, 'CORS_ORIGIN');
@@ -548,6 +576,91 @@ const rawEnvSchema = z
       }
     }
 
+    // Phase 5 (Stage 10) Open Finance Brasil validation
+    if (isProd && data.OPEN_FINANCE_SANDBOX_ENABLED === true) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OPEN_FINANCE_SANDBOX_ENABLED'],
+        message: 'OPEN_FINANCE_SANDBOX_ENABLED must be false in production',
+      });
+    }
+
+    if (!isValidHttpUrl(data.PLUGGY_API_BASE_URL, isProd)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PLUGGY_API_BASE_URL'],
+        message: isProd
+          ? 'PLUGGY_API_BASE_URL must be a valid https:// URL in production'
+          : 'PLUGGY_API_BASE_URL must be a valid http(s):// URL',
+      });
+    }
+
+    if (!isValidHttpUrl(data.BELVO_API_BASE_URL, isProd)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BELVO_API_BASE_URL'],
+        message: isProd
+          ? 'BELVO_API_BASE_URL must be a valid https:// URL in production'
+          : 'BELVO_API_BASE_URL must be a valid http(s):// URL',
+      });
+    }
+
+    const hasAnyPluggy =
+      data.PLUGGY_CLIENT_ID !== undefined ||
+      data.PLUGGY_CLIENT_SECRET !== undefined ||
+      data.PLUGGY_WEBHOOK_SECRET !== undefined;
+    if (hasAnyPluggy) {
+      if (data.PLUGGY_CLIENT_ID === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PLUGGY_CLIENT_ID'],
+          message: 'PLUGGY_CLIENT_ID is required when Pluggy Open Finance is configured',
+        });
+      }
+      if (data.PLUGGY_CLIENT_SECRET === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PLUGGY_CLIENT_SECRET'],
+          message: 'PLUGGY_CLIENT_SECRET is required when Pluggy Open Finance is configured',
+        });
+      }
+      if (data.PLUGGY_WEBHOOK_SECRET === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PLUGGY_WEBHOOK_SECRET'],
+          message: 'PLUGGY_WEBHOOK_SECRET is required when Pluggy Open Finance is configured',
+        });
+      }
+    }
+
+    const hasAnyBelvo =
+      data.BELVO_SECRET_ID !== undefined ||
+      data.BELVO_SECRET_PASSWORD !== undefined ||
+      data.BELVO_WEBHOOK_SECRET !== undefined;
+    if (hasAnyBelvo) {
+      if (data.BELVO_SECRET_ID === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['BELVO_SECRET_ID'],
+          message: 'BELVO_SECRET_ID is required when Belvo Open Finance is configured',
+        });
+      }
+      if (data.BELVO_SECRET_PASSWORD === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['BELVO_SECRET_PASSWORD'],
+          message: 'BELVO_SECRET_PASSWORD is required when Belvo Open Finance is configured',
+        });
+      }
+      if (data.BELVO_WEBHOOK_SECRET === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['BELVO_WEBHOOK_SECRET'],
+          message: 'BELVO_WEBHOOK_SECRET is required when Belvo Open Finance is configured',
+        });
+      }
+    }
+
     if (data.DATABASE_URL !== undefined && !isValidPostgresUrl(data.DATABASE_URL)) {
       ctx.addIssue({
         code: 'custom',
@@ -656,7 +769,22 @@ export interface Phase4IamEnv {
   readonly OAUTH_APPLE_REDIRECT_URI: string | undefined;
 }
 
-export interface Env extends Phase4IamEnv {
+export interface Phase5OpenFinanceEnv {
+  readonly OPEN_FINANCE_SANDBOX_ENABLED: boolean;
+  readonly OPEN_FINANCE_DEFAULT_CONSENT_DAYS: number;
+  readonly OPEN_FINANCE_WEBHOOK_TOLERANCE_SECONDS: number;
+  readonly OPEN_FINANCE_SANDBOX_WEBHOOK_SECRET: string;
+  readonly PLUGGY_CLIENT_ID: string | undefined;
+  readonly PLUGGY_CLIENT_SECRET: string | undefined;
+  readonly PLUGGY_WEBHOOK_SECRET: string | undefined;
+  readonly PLUGGY_API_BASE_URL: string;
+  readonly BELVO_SECRET_ID: string | undefined;
+  readonly BELVO_SECRET_PASSWORD: string | undefined;
+  readonly BELVO_WEBHOOK_SECRET: string | undefined;
+  readonly BELVO_API_BASE_URL: string;
+}
+
+export interface Env extends Phase4IamEnv, Phase5OpenFinanceEnv {
   readonly NODE_ENV: 'development' | 'test' | 'production';
   readonly HOST: string;
   readonly PORT: number;
@@ -756,5 +884,24 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
     OAUTH_APPLE_KEY_ID: parsed.OAUTH_APPLE_KEY_ID,
     OAUTH_APPLE_PRIVATE_KEY: parsed.OAUTH_APPLE_PRIVATE_KEY,
     OAUTH_APPLE_REDIRECT_URI: parsed.OAUTH_APPLE_REDIRECT_URI,
+    OPEN_FINANCE_SANDBOX_ENABLED:
+      parsed.NODE_ENV === 'production'
+        ? false
+        : (parsed.OPEN_FINANCE_SANDBOX_ENABLED ?? true),
+    OPEN_FINANCE_DEFAULT_CONSENT_DAYS: parsed.OPEN_FINANCE_DEFAULT_CONSENT_DAYS,
+    OPEN_FINANCE_WEBHOOK_TOLERANCE_SECONDS: parsed.OPEN_FINANCE_WEBHOOK_TOLERANCE_SECONDS,
+    OPEN_FINANCE_SANDBOX_WEBHOOK_SECRET:
+      parsed.NODE_ENV === 'production'
+        ? ''
+        : (parsed.OPEN_FINANCE_SANDBOX_WEBHOOK_SECRET ??
+          DEV_DEFAULT_OPEN_FINANCE_SANDBOX_WEBHOOK_SECRET),
+    PLUGGY_CLIENT_ID: parsed.PLUGGY_CLIENT_ID,
+    PLUGGY_CLIENT_SECRET: parsed.PLUGGY_CLIENT_SECRET,
+    PLUGGY_WEBHOOK_SECRET: parsed.PLUGGY_WEBHOOK_SECRET,
+    PLUGGY_API_BASE_URL: parsed.PLUGGY_API_BASE_URL.replace(/\/+$/, ''),
+    BELVO_SECRET_ID: parsed.BELVO_SECRET_ID,
+    BELVO_SECRET_PASSWORD: parsed.BELVO_SECRET_PASSWORD,
+    BELVO_WEBHOOK_SECRET: parsed.BELVO_WEBHOOK_SECRET,
+    BELVO_API_BASE_URL: parsed.BELVO_API_BASE_URL.replace(/\/+$/, ''),
   };
 }

@@ -14,6 +14,8 @@ import type {
   ChangePasswordResponse,
   CommitStatementImportRequest,
   CommitStatementImportResponse,
+  CompleteOpenFinanceConnectRequest,
+  CompleteOpenFinanceConnectResponse,
   ContainmentPlanResponse,
   CreateAccountRequest,
   CreateCardPurchaseRequest,
@@ -57,6 +59,9 @@ import type {
   ListNotesParams,
   ListNotesResponse,
   ListOAuthIdentitiesResponse,
+  ListOpenFinanceConnectionsResponse,
+  ListOpenFinanceEventsResponse,
+  ListOpenFinanceInstitutionsResponse,
   ListPasskeysResponse,
   ListRecurringCashflowsResponse,
   ListSessionsResponse,
@@ -96,7 +101,10 @@ import type {
   RegenerateBackupCodesResponse,
   RegisterRequest,
   RegisterResponse,
+  RenewOpenFinanceConnectionRequest,
+  RenewOpenFinanceConnectionResponse,
   ReplaceBucketsRequest,
+  RevokeOpenFinanceConnectionResponse,
   RevokeSessionResponse,
   RevokeWorkspaceInviteResponse,
   RevokeWorkspaceMemberResponse,
@@ -105,9 +113,12 @@ import type {
   SendEmailMfaCodeResponse,
   SimulateYieldRequest,
   SimulateYieldResponse,
+  StartOpenFinanceConnectRequest,
+  StartOpenFinanceConnectResponse,
   StatementStatus,
   StepUpRequest,
   StepUpResponse,
+  SyncOpenFinanceConnectionResponse,
   TotpSetupResponse,
   TotpVerifySetupRequest,
   TotpVerifySetupResponse,
@@ -120,6 +131,8 @@ import type {
   UpdateMeRequest,
   UpdateMeResponse,
   UpdateNoteRequest,
+  UpdateOpenFinanceLinkedAccountMappingRequest,
+  UpdateOpenFinanceLinkedAccountMappingResponse,
   UpdatePreferencesRequest,
   UpdateTransactionMetadataRequest,
   UpdateWorkspaceMemberRoleRequest,
@@ -1441,6 +1454,118 @@ export const api = {
     const res = await request<DeletePasskeyResponse>({
       method: 'DELETE',
       path: `/api/v1/auth/passkeys/${encodeURIComponent(passkeyId)}`,
+    });
+    return res.data;
+  },
+
+  // ============================================================================
+  // PHASE 5 (STAGE 10): OPEN FINANCE BRASIL & REGULATED BANK AGGREGATION
+  // ============================================================================
+
+  listOpenFinanceInstitutions: async (): Promise<ListOpenFinanceInstitutionsResponse> => {
+    const res = await request<ListOpenFinanceInstitutionsResponse>({
+      method: 'GET',
+      path: '/api/v1/open-finance/institutions',
+    });
+    return res.data;
+  },
+
+  startOpenFinanceConnect: async (
+    payload: StartOpenFinanceConnectRequest,
+  ): Promise<StartOpenFinanceConnectResponse> => {
+    const res = await request<StartOpenFinanceConnectResponse>({
+      method: 'POST',
+      path: '/api/v1/open-finance/connect/start',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  completeOpenFinanceConnect: async (
+    connectionId: string,
+    payload: CompleteOpenFinanceConnectRequest,
+  ): Promise<CompleteOpenFinanceConnectResponse> => {
+    const res = await request<CompleteOpenFinanceConnectResponse>({
+      method: 'POST',
+      path: `/api/v1/open-finance/connections/${encodeURIComponent(connectionId)}/complete`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listOpenFinanceConnections: async (params: {
+    workspace_id: string;
+    include_revoked?: boolean;
+  }): Promise<ListOpenFinanceConnectionsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      include_revoked: params.include_revoked ? 'true' : undefined,
+    });
+    const res = await request<ListOpenFinanceConnectionsResponse>({
+      method: 'GET',
+      path: `/api/v1/open-finance/connections${qs}`,
+    });
+    return res.data;
+  },
+
+  syncOpenFinanceConnection: async (
+    connectionId: string,
+  ): Promise<SyncOpenFinanceConnectionResponse> => {
+    const res = await request<SyncOpenFinanceConnectionResponse>({
+      method: 'POST',
+      path: `/api/v1/open-finance/connections/${encodeURIComponent(connectionId)}/sync`,
+      body: {},
+    });
+    return res.data;
+  },
+
+  updateOpenFinanceLinkedAccountMapping: async (
+    linkedAccountId: string,
+    payload: UpdateOpenFinanceLinkedAccountMappingRequest,
+  ): Promise<UpdateOpenFinanceLinkedAccountMappingResponse> => {
+    const res = await request<UpdateOpenFinanceLinkedAccountMappingResponse>({
+      method: 'PATCH',
+      path: `/api/v1/open-finance/linked-accounts/${encodeURIComponent(linkedAccountId)}/mapping`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  renewOpenFinanceConnection: async (
+    connectionId: string,
+    payload: RenewOpenFinanceConnectionRequest = {},
+  ): Promise<RenewOpenFinanceConnectionResponse> => {
+    const res = await request<RenewOpenFinanceConnectionResponse>({
+      method: 'POST',
+      path: `/api/v1/open-finance/connections/${encodeURIComponent(connectionId)}/renew`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  revokeOpenFinanceConnection: async (
+    connectionId: string,
+  ): Promise<RevokeOpenFinanceConnectionResponse> => {
+    const res = await request<RevokeOpenFinanceConnectionResponse>({
+      method: 'DELETE',
+      path: `/api/v1/open-finance/connections/${encodeURIComponent(connectionId)}`,
+    });
+    return res.data;
+  },
+
+  listOpenFinanceEvents: async (params: {
+    workspace_id: string;
+    connection_id?: string;
+    limit?: number;
+  }): Promise<ListOpenFinanceEventsResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      connection_id: params.connection_id,
+      limit: params.limit,
+    });
+    const res = await request<ListOpenFinanceEventsResponse>({
+      method: 'GET',
+      path: `/api/v1/open-finance/events${qs}`,
     });
     return res.data;
   },

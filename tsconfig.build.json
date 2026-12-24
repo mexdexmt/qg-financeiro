@@ -16,6 +16,7 @@
     "src/repositories/in-memory-m6-repository.ts",
     "src/repositories/in-memory-m7-repository.ts",
     "src/repositories/in-memory-m8-iam-repository.ts",
+    "src/repositories/in-memory-m9-open-finance-repository.ts",
     "tests/**/*.ts",
     "node_modules",
     "dist",

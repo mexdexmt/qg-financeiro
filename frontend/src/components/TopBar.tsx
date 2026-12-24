@@ -77,6 +77,8 @@ export function TopBar({
         return t.navigation.forecast;
       case 'ledger':
         return t.navigation.ledger;
+      case 'open_finance':
+        return t.navigation.openFinance;
       case 'buckets':
         return t.navigation.buckets;
       case 'notes':

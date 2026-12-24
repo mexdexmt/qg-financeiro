@@ -1,6 +1,7 @@
 import {
   BookOpenCheck,
   CreditCard,
+  Landmark,
   LayoutDashboard,
   NotebookPen,
   PieChart,
@@ -9,7 +10,14 @@ import {
 import type { ComponentType } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 
-export type AppTab = 'overview' | 'cards' | 'forecast' | 'ledger' | 'buckets' | 'notes';
+export type AppTab =
+  | 'overview'
+  | 'cards'
+  | 'forecast'
+  | 'ledger'
+  | 'open_finance'
+  | 'buckets'
+  | 'notes';
 
 export interface NavTabDefinition {
   id: AppTab;
@@ -21,6 +29,7 @@ export const NAV_TABS: readonly NavTabDefinition[] = [
   { id: 'cards', icon: CreditCard },
   { id: 'forecast', icon: TrendingUp },
   { id: 'ledger', icon: BookOpenCheck },
+  { id: 'open_finance', icon: Landmark },
   { id: 'buckets', icon: PieChart },
   { id: 'notes', icon: NotebookPen },
 ];
@@ -44,6 +53,8 @@ export function TabNav({
         return t.navigation.forecastShort;
       case 'ledger':
         return t.navigation.ledgerShort;
+      case 'open_finance':
+        return t.navigation.openFinanceShort;
       case 'buckets':
         return t.navigation.bucketsShort;
       case 'notes':
