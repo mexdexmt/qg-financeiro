@@ -14,6 +14,10 @@ export const DEMO_USER_EMAIL = 'demo@qgfinanceiro.local';
 export const DEMO_USER_PASSWORD = 'DemoBanking!2026';
 export const DEMO_USER_DISPLAY_NAME = 'QG Demo User';
 
+export const DEMO_PARTNER_EMAIL = 'partner@qgfinanceiro.local';
+export const DEMO_PARTNER_PASSWORD = 'PartnerBanking!2026';
+export const DEMO_PARTNER_DISPLAY_NAME = 'QG Demo Partner';
+
 function assertNotProduction(): void {
   const rawNodeEnv = process.env['NODE_ENV']?.trim().toLowerCase();
   if (rawNodeEnv === 'production') {
@@ -46,6 +50,7 @@ export async function seedDemoRepositories(): Promise<{
   readonly repositories: InMemoryM1Repositories;
   readonly userId: string;
   readonly workspaceId: string;
+  readonly familyWorkspaceId: string;
 }> {
   assertNotProduction();
 
@@ -464,7 +469,114 @@ export async function seedDemoRepositories(): Promise<{
     currentMonth,
   });
 
-  return { repositories, userId, workspaceId };
+  // 8. Seed Phase 2 Shared FAMILY Workspace + Partner user for Family & CSV/OFX demo
+  const partnerPasswordHash = await hashPassword(DEMO_PARTNER_PASSWORD);
+  const partnerRegistered = await repositories.auth.registerUserWithPersonalWorkspace({
+    email: DEMO_PARTNER_EMAIL,
+    passwordHash: partnerPasswordHash,
+    displayName: DEMO_PARTNER_DISPLAY_NAME,
+    allowPublicRegistration: true,
+  });
+
+  const familyWorkspace = await repositories.family.createFamilyWorkspace({
+    ownerUserId: userId,
+    name: 'Família QG',
+    defaultCurrency: 'BRL',
+    ipHash: null,
+  });
+
+  const familyInvite = await repositories.family.createInvite({
+    workspaceId: familyWorkspace.id,
+    invitedByUserId: userId,
+    inviteeEmail: DEMO_PARTNER_EMAIL,
+    role: 'PARTNER',
+    expiresInHours: 72,
+    ipHash: null,
+  });
+
+  await repositories.family.acceptInvite({
+    token: familyInvite.inviteToken,
+    userId: partnerRegistered.user.id,
+    ipHash: null,
+  });
+
+  const familyChecking = await repositories.accounts.createAccount({
+    workspaceId: familyWorkspace.id,
+    ownerUserId: userId,
+    name: 'Conta Conjunta Família',
+    type: 'ASSET',
+    subtype: 'CHECKING',
+    currency: 'BRL',
+    visibility: 'SHARED',
+  });
+
+  const familyIncome = await repositories.accounts.createAccount({
+    workspaceId: familyWorkspace.id,
+    ownerUserId: userId,
+    name: 'Receitas da Casa',
+    type: 'INCOME',
+    subtype: 'SALARY',
+    currency: 'BRL',
+    visibility: 'SHARED',
+  });
+
+  const familyGroceries = await repositories.accounts.createAccount({
+    workspaceId: familyWorkspace.id,
+    ownerUserId: userId,
+    name: 'Supermercado & Casa',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'SHARED',
+  });
+
+  const familyOpeningEntries = [
+    { accountId: familyChecking.id, amountCents: 750_000, memo: 'Aporte inicial família' },
+    { accountId: familyIncome.id, amountCents: -750_000, memo: 'Aporte conjunto mensal' },
+  ];
+  await repositories.ledger.createLedgerTransaction({
+    workspaceId: familyWorkspace.id,
+    ownerUserId: userId,
+    idempotencyKey: 'demo-family-seed-income-1',
+    requestHash: computeTransactionRequestHash({
+      workspaceId: familyWorkspace.id,
+      effectiveDate: demoAnchorDate(2),
+      description: 'Aporte Mensal Conjunto',
+      visibility: 'SHARED',
+      reversalOfTransactionId: null,
+      entries: familyOpeningEntries,
+    }),
+    effectiveDate: demoAnchorDate(2),
+    description: 'Aporte Mensal Conjunto',
+    visibility: 'SHARED',
+    reversalOfTransactionId: null,
+    entries: familyOpeningEntries,
+  });
+
+  const familyGroceriesEntries = [
+    { accountId: familyGroceries.id, amountCents: 100_000, memo: 'Compras do mês' },
+    { accountId: familyChecking.id, amountCents: -100_000, memo: 'Débito conta conjunta' },
+  ];
+  await repositories.ledger.createLedgerTransaction({
+    workspaceId: familyWorkspace.id,
+    ownerUserId: partnerRegistered.user.id,
+    idempotencyKey: 'demo-family-seed-groceries-1',
+    requestHash: computeTransactionRequestHash({
+      workspaceId: familyWorkspace.id,
+      effectiveDate: demoAnchorDate(6),
+      description: 'Supermercado Família',
+      visibility: 'SHARED',
+      reversalOfTransactionId: null,
+      entries: familyGroceriesEntries,
+    }),
+    effectiveDate: demoAnchorDate(6),
+    description: 'Supermercado Família',
+    visibility: 'SHARED',
+    reversalOfTransactionId: null,
+    entries: familyGroceriesEntries,
+  });
+
+  return { repositories, userId, workspaceId, familyWorkspaceId: familyWorkspace.id };
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1']);
@@ -515,6 +627,9 @@ async function startDemoServer(): Promise<void> {
     );
     console.log(
       `[qg-financeiro:demo] seeded demo login -> email: ${DEMO_USER_EMAIL} | password: ${DEMO_USER_PASSWORD}`,
+    );
+    console.log(
+      `[qg-financeiro:demo] seeded family partner -> email: ${DEMO_PARTNER_EMAIL} | password: ${DEMO_PARTNER_PASSWORD}`,
     );
   });
 

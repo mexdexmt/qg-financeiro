@@ -1,4 +1,6 @@
 import type {
+  AcceptWorkspaceInviteRequest,
+  AcceptWorkspaceInviteResponse,
   Account,
   AccountBalanceResponse,
   AccountType,
@@ -10,13 +12,19 @@ import type {
   CashflowForecastResponse,
   ChangePasswordRequest,
   ChangePasswordResponse,
+  CommitStatementImportRequest,
+  CommitStatementImportResponse,
   CreateAccountRequest,
   CreateCardPurchaseRequest,
   CreateCardRequest,
   CreateCardResponse,
+  CreateFamilyWorkspaceRequest,
+  CreateFamilyWorkspaceResponse,
   CreateGoalRequest,
   CreateRecurringCashflowRequest,
   CreateTransactionRequest,
+  CreateWorkspaceInviteRequest,
+  CreateWorkspaceInviteResponse,
   DeleteGoalResponse,
   DeleteRecurringCashflowResponse,
   GetMeResponse,
@@ -29,8 +37,11 @@ import type {
   ListCardsResponse,
   ListCardStatementsResponse,
   ListGoalsResponse,
+  ListImportBatchesResponse,
   ListRecurringCashflowsResponse,
   ListTransactionsResponse,
+  ListWorkspaceInvitesResponse,
+  ListWorkspaceMembersResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -38,10 +49,14 @@ import type {
   PayStatementResponse,
   PreviewSplitRequest,
   PreviewSplitResponse,
+  PreviewStatementImportRequest,
+  PreviewStatementImportResponse,
   RecurringCashflowItem,
   RegisterRequest,
   RegisterResponse,
   ReplaceBucketsRequest,
+  RevokeWorkspaceInviteResponse,
+  RevokeWorkspaceMemberResponse,
   SavingsGoalItem,
   SimulateYieldRequest,
   SimulateYieldResponse,
@@ -50,6 +65,8 @@ import type {
   UpdateMeRequest,
   UpdateMeResponse,
   UpdatePreferencesRequest,
+  UpdateWorkspaceMemberRoleRequest,
+  UpdateWorkspaceMemberRoleResponse,
   UserPreferencesResponse,
   Visibility,
   WorkspacesMeResponse,
@@ -624,6 +641,131 @@ export const api = {
       method: 'POST',
       path: '/api/v1/control/simulator',
       body: payload,
+    });
+    return res.data;
+  },
+
+  // Phase 2: Shared Family Workspaces, Invites & Members
+  createFamilyWorkspace: async (
+    payload: CreateFamilyWorkspaceRequest,
+  ): Promise<CreateFamilyWorkspaceResponse> => {
+    const res = await request<CreateFamilyWorkspaceResponse>({
+      method: 'POST',
+      path: '/api/v1/workspaces',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  createWorkspaceInvite: async (
+    workspaceId: string,
+    payload: CreateWorkspaceInviteRequest,
+  ): Promise<CreateWorkspaceInviteResponse> => {
+    const res = await request<CreateWorkspaceInviteResponse>({
+      method: 'POST',
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listWorkspaceInvites: async (workspaceId: string): Promise<ListWorkspaceInvitesResponse> => {
+    const res = await request<ListWorkspaceInvitesResponse>({
+      method: 'GET',
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites`,
+    });
+    return res.data;
+  },
+
+  revokeWorkspaceInvite: async (
+    workspaceId: string,
+    inviteId: string,
+  ): Promise<RevokeWorkspaceInviteResponse> => {
+    const res = await request<RevokeWorkspaceInviteResponse>({
+      method: 'DELETE',
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
+    });
+    return res.data;
+  },
+
+  acceptWorkspaceInvite: async (
+    payload: AcceptWorkspaceInviteRequest,
+  ): Promise<AcceptWorkspaceInviteResponse> => {
+    const res = await request<AcceptWorkspaceInviteResponse>({
+      method: 'POST',
+      path: '/api/v1/workspaces/invites/accept',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listWorkspaceMembers: async (workspaceId: string): Promise<ListWorkspaceMembersResponse> => {
+    const res = await request<ListWorkspaceMembersResponse>({
+      method: 'GET',
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/members`,
+    });
+    return res.data;
+  },
+
+  updateWorkspaceMemberRole: async (
+    workspaceId: string,
+    userId: string,
+    payload: UpdateWorkspaceMemberRoleRequest,
+  ): Promise<UpdateWorkspaceMemberRoleResponse> => {
+    const res = await request<UpdateWorkspaceMemberRoleResponse>({
+      method: 'PATCH',
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  revokeWorkspaceMember: async (
+    workspaceId: string,
+    userId: string,
+  ): Promise<RevokeWorkspaceMemberResponse> => {
+    const res = await request<RevokeWorkspaceMemberResponse>({
+      method: 'DELETE',
+      path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+    });
+    return res.data;
+  },
+
+  // Phase 2: Hardened CSV / OFX Bank Statement Imports
+  previewStatementImport: async (
+    payload: PreviewStatementImportRequest,
+  ): Promise<PreviewStatementImportResponse> => {
+    const res = await request<PreviewStatementImportResponse>({
+      method: 'POST',
+      path: '/api/v1/imports/preview',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  commitStatementImport: async (
+    payload: CommitStatementImportRequest,
+    idempotencyKey: string,
+  ): Promise<RequestResult<CommitStatementImportResponse>> => {
+    return request<CommitStatementImportResponse>({
+      method: 'POST',
+      path: '/api/v1/imports/commit',
+      body: payload,
+      idempotencyKey,
+    });
+  },
+
+  listImportBatches: async (params: {
+    workspace_id: string;
+    limit?: number;
+  }): Promise<ListImportBatchesResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      limit: params.limit,
+    });
+    const res = await request<ListImportBatchesResponse>({
+      method: 'GET',
+      path: `/api/v1/imports/batches${qs}`,
     });
     return res.data;
   },

@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { createPgM2Repositories } from './pg-m2-repository';
 import { createPgM3Repositories } from './pg-m3-repository';
 import { createPgM4Repositories } from './pg-m4-repository';
+import { createPgM5Repositories } from './pg-m5-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -255,6 +256,7 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
   const m2 = createPgM2Repositories(resolvePool);
   const m3 = createPgM3Repositories(resolvePool);
   const m4 = createPgM4Repositories(resolvePool);
+  const m5 = createPgM5Repositories(resolvePool);
 
   return {
     cards: m2.cards,
@@ -262,6 +264,8 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
     buckets: m3.buckets,
     goals: m3.goals,
     profile: m4.profile,
+    family: m5.family,
+    imports: m5.imports,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(

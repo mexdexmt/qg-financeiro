@@ -320,6 +320,50 @@ export interface SimulatorModule {
   simulateCompoundYield(input: CompoundYieldInput): CompoundYieldResult;
 }
 
+export type StatementImportFormat = 'CSV' | 'OFX';
+
+export type StatementImportErrorCode =
+  | 'PAYLOAD_TOO_LARGE'
+  | 'UNSAFE_IMPORT_PAYLOAD'
+  | 'UNSUPPORTED_FORMAT'
+  | 'TOO_MANY_ROWS'
+  | 'EMPTY_STATEMENT'
+  | 'MALFORMED_STATEMENT'
+  | 'INVALID_AMOUNT'
+  | 'INVALID_DATE';
+
+export interface StatementImportErrorInstance extends Error {
+  readonly code: StatementImportErrorCode;
+}
+
+export interface StatementImportErrorConstructor {
+  new (code: StatementImportErrorCode, message: string): StatementImportErrorInstance;
+  readonly prototype: StatementImportErrorInstance;
+}
+
+export interface ParsedStatementRow {
+  effectiveDate: IsoDateString;
+  amountCents: Cents;
+  description: string;
+  fitid: string | null;
+}
+
+export interface StatementImportModule {
+  readonly MAX_IMPORT_BYTES: 524_288;
+  readonly MAX_IMPORT_ROWS: 500;
+  readonly MAX_IMPORT_DESCRIPTION_LENGTH: 200;
+  readonly StatementImportError: StatementImportErrorConstructor;
+  sanitizeImportDescription(raw: string): string;
+  parseMoneyStringToCents(raw: string): Cents;
+  parseCsvStatement(content: string): ParsedStatementRow[];
+  parseOfxStatement(content: string): ParsedStatementRow[];
+  computeRowFingerprint(
+    accountId: string,
+    row: ParsedStatementRow,
+    occurrenceIndex: number,
+  ): string;
+}
+
 // ============================================================================
 // Typed Runtime Domain Loader (TDD Red-Phase safe for `tsc --noEmit`)
 // ============================================================================
@@ -328,6 +372,7 @@ const SPEC_01_REFERENCE = 'docs/specs/01-foundation-and-ledger-spec.md';
 const SPEC_02_REFERENCE = 'docs/specs/02-cards-installments-and-forecast-spec.md';
 const SPEC_03_REFERENCE = 'docs/specs/03-allocation-buckets-and-goals-spec.md';
 const SPEC_04_REFERENCE = 'docs/specs/04-profile-preferences-and-simulator-spec.md';
+const SPEC_05_REFERENCE = 'docs/specs/05-phase2-family-and-imports-spec.md';
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 function loadDomainExports(
@@ -655,6 +700,94 @@ export function loadSimulatorModule(): SimulatorModule {
   };
 }
 
+export function loadStatementImportModule(): StatementImportModule {
+  const { relativePath, exportsRecord } = loadDomainExports('statement-import', SPEC_05_REFERENCE);
+
+  return {
+    get MAX_IMPORT_BYTES(): 524_288 {
+      return requireConstantExport<524_288>(
+        exportsRecord,
+        'MAX_IMPORT_BYTES',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+    },
+    get MAX_IMPORT_ROWS(): 500 {
+      return requireConstantExport<500>(
+        exportsRecord,
+        'MAX_IMPORT_ROWS',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+    },
+    get MAX_IMPORT_DESCRIPTION_LENGTH(): 200 {
+      return requireConstantExport<200>(
+        exportsRecord,
+        'MAX_IMPORT_DESCRIPTION_LENGTH',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+    },
+    get StatementImportError(): StatementImportErrorConstructor {
+      return requireConstructorExport<StatementImportErrorConstructor>(
+        exportsRecord,
+        'StatementImportError',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+    },
+    sanitizeImportDescription(raw: string): string {
+      const fn = requireFunctionExport<StatementImportModule['sanitizeImportDescription']>(
+        exportsRecord,
+        'sanitizeImportDescription',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+      return fn(raw);
+    },
+    parseMoneyStringToCents(raw: string): Cents {
+      const fn = requireFunctionExport<StatementImportModule['parseMoneyStringToCents']>(
+        exportsRecord,
+        'parseMoneyStringToCents',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+      return fn(raw);
+    },
+    parseCsvStatement(content: string): ParsedStatementRow[] {
+      const fn = requireFunctionExport<StatementImportModule['parseCsvStatement']>(
+        exportsRecord,
+        'parseCsvStatement',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+      return fn(content);
+    },
+    parseOfxStatement(content: string): ParsedStatementRow[] {
+      const fn = requireFunctionExport<StatementImportModule['parseOfxStatement']>(
+        exportsRecord,
+        'parseOfxStatement',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+      return fn(content);
+    },
+    computeRowFingerprint(
+      accountId: string,
+      row: ParsedStatementRow,
+      occurrenceIndex: number,
+    ): string {
+      const fn = requireFunctionExport<StatementImportModule['computeRowFingerprint']>(
+        exportsRecord,
+        'computeRowFingerprint',
+        relativePath,
+        SPEC_05_REFERENCE,
+      );
+      return fn(accountId, row, occurrenceIndex);
+    },
+  };
+}
+
 // ============================================================================
 // Shared Assertion Helpers
 // ============================================================================
@@ -797,4 +930,32 @@ export function expectSimulatorError(
   expect(simError.message.trim().length).toBeGreaterThan(0);
 
   return simError;
+}
+
+export function expectStatementImportError(
+  fn: () => unknown,
+  expectedCode: StatementImportErrorCode,
+  StatementImportErrorCtor: StatementImportErrorConstructor,
+): StatementImportErrorInstance {
+  let didThrow = false;
+  let caught: unknown;
+
+  try {
+    fn();
+  } catch (err: unknown) {
+    didThrow = true;
+    caught = err;
+  }
+
+  expect(didThrow).toBe(true);
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught).toBeInstanceOf(StatementImportErrorCtor);
+
+  const importError = caught as StatementImportErrorInstance;
+  expect(importError.name).toBe('StatementImportError');
+  expect(importError.code).toBe(expectedCode);
+  expect(typeof importError.message).toBe('string');
+  expect(importError.message.trim().length).toBeGreaterThan(0);
+
+  return importError;
 }

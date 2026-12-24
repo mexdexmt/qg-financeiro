@@ -107,7 +107,7 @@ interface AuthContextValue {
   register: (payload: RegisterRequest) => Promise<void>;
   logout: (expired?: boolean) => Promise<void>;
   selectWorkspace: (workspaceId: string) => void;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: (preferredWorkspaceId?: string) => Promise<void>;
   updateDisplayName: (displayName: string) => Promise<void>;
   updatePreferences: (patch: UpdatePreferencesRequest) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -320,12 +320,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [token, user, workspaces],
   );
 
-  const refreshProfile = useCallback(async () => {
-    if (!token || !user) {
-      return;
-    }
-    await hydrateFromMe(token, user, activeWorkspaceId ?? undefined);
-  }, [token, user, activeWorkspaceId, hydrateFromMe]);
+  const refreshProfile = useCallback(
+    async (preferredWorkspaceId?: string) => {
+      if (!token || !user) {
+        return;
+      }
+      await hydrateFromMe(token, user, preferredWorkspaceId ?? activeWorkspaceId ?? undefined);
+    },
+    [token, user, activeWorkspaceId, hydrateFromMe],
+  );
 
   const updateDisplayName = useCallback(
     async (displayName: string) => {

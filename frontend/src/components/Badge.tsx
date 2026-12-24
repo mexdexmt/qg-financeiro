@@ -5,6 +5,7 @@ import type {
   GoalProjectionStatus,
   InstallmentItemStatus,
   InstallmentPlanStatus,
+  InviteStatus,
   StatementStatus,
   Visibility,
   WorkspaceRole,
@@ -129,4 +130,15 @@ export function GoalProjectionBadge({ status }: { status: GoalProjectionStatus }
     NO_CONTRIBUTION: 'neutral',
   };
   return <Badge tone={toneMap[status]}>{t.enums.goalProjection[status]}</Badge>;
+}
+
+export function InviteStatusBadge({ status }: { status: InviteStatus }) {
+  const { t } = useI18n();
+  const toneMap: Record<InviteStatus, BadgeTone> = {
+    PENDING: 'orange',
+    ACCEPTED: 'warm',
+    REVOKED: 'neutral',
+    EXPIRED: 'amber',
+  };
+  return <Badge tone={toneMap[status]}>{t.enums.inviteStatus[status]}</Badge>;
 }

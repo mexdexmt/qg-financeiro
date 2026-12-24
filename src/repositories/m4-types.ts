@@ -33,7 +33,14 @@ export type SecurityAuditAction =
   | 'PROFILE_UPDATED'
   | 'PREFERENCES_UPDATED'
   | 'PASSWORD_CHANGED'
-  | 'LOGOUT';
+  | 'LOGOUT'
+  | 'WORKSPACE_CREATED'
+  | 'WORKSPACE_INVITE_CREATED'
+  | 'WORKSPACE_INVITE_REVOKED'
+  | 'WORKSPACE_INVITE_ACCEPTED'
+  | 'WORKSPACE_MEMBER_UPDATED'
+  | 'WORKSPACE_MEMBER_REVOKED'
+  | 'STATEMENT_IMPORTED';
 
 export interface SecurityAuditLogRecord {
   readonly id: string;

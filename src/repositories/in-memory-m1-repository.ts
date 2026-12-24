@@ -4,6 +4,7 @@ import { HttpError } from '../http/errors';
 import { createInMemoryM2Repositories } from './in-memory-m2-repository';
 import { createInMemoryM3Repositories } from './in-memory-m3-repository';
 import { createInMemoryM4Repositories } from './in-memory-m4-repository';
+import { createInMemoryM5Repositories } from './in-memory-m5-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -86,6 +87,8 @@ export interface InMemoryM1Repositories extends M1Repositories {
   setCardArchived(cardId: string, isArchived: boolean): void;
   /** Test helper: returns recorded security audit log entries. */
   getSecurityAuditLogs(userId?: string): readonly SecurityAuditLogRecord[];
+  /** Test helper: overrides a workspace invitation expiration timestamp. */
+  setInviteExpiresAt(inviteId: string, isoTimestamp: string): void;
 }
 
 /**
@@ -141,6 +144,16 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     workspacesById,
     membershipsByKey,
   });
+  const m5 = createInMemoryM5Repositories({
+    usersById,
+    workspacesById,
+    membershipsByKey,
+    accountsById,
+    transactionsById,
+    transactionIdByIdempotency,
+    getActiveMembershipSync,
+    appendAuditLog: m4.appendAuditLog,
+  });
 
   return {
     cards: m2.cards,
@@ -148,8 +161,11 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     buckets: m3.buckets,
     goals: m3.goals,
     profile: m4.profile,
+    family: m5.family,
+    imports: m5.imports,
     setCardArchived: m2.setCardArchived,
     getSecurityAuditLogs: m4.getSecurityAuditLogs,
+    setInviteExpiresAt: m5.setInviteExpiresAt,
     createWorkspace(input) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();

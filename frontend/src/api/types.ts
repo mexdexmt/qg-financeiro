@@ -724,3 +724,159 @@ export interface SimulateYieldResponse {
   final_balance_cents: number;
   yearly_series: YearlyYieldPoint[];
 }
+
+// ============================================================================
+// PHASE 2: SHARED FAMILY WORKSPACES, INVITES & HARDENED STATEMENT IMPORTS
+// ============================================================================
+
+export type InviteRole = 'PARTNER' | 'VIEWER';
+export type InviteStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+export type StatementImportFormat = 'CSV' | 'OFX';
+
+export interface CreateFamilyWorkspaceRequest {
+  name: string;
+  default_currency?: string;
+}
+
+export interface CreateFamilyWorkspaceResponse {
+  workspace: Workspace;
+}
+
+export interface CreateWorkspaceInviteRequest {
+  email: string;
+  role: InviteRole;
+  expires_in_hours?: number;
+}
+
+export interface WorkspaceInviteItem {
+  id: string;
+  workspace_id?: string;
+  invitee_email: string;
+  role: InviteRole;
+  status: InviteStatus;
+  invited_by_user_id?: string;
+  expires_at: string;
+  created_at: string;
+  accepted_at?: string | null;
+  revoked_at?: string | null;
+}
+
+export interface CreateWorkspaceInviteResponse {
+  invite: WorkspaceInviteItem;
+  invite_token: string;
+}
+
+export interface ListWorkspaceInvitesResponse {
+  workspace_id: string;
+  invites: WorkspaceInviteItem[];
+  count: number;
+}
+
+export interface RevokeWorkspaceInviteResponse {
+  id: string;
+  status: 'REVOKED';
+}
+
+export interface AcceptWorkspaceInviteRequest {
+  token: string;
+}
+
+export interface AcceptWorkspaceInviteResponse {
+  workspace: Workspace;
+}
+
+export interface WorkspaceMemberItem {
+  user_id: string;
+  display_name: string;
+  email: string;
+  role: WorkspaceRole;
+  joined_at: string;
+}
+
+export interface ListWorkspaceMembersResponse {
+  workspace_id: string;
+  members: WorkspaceMemberItem[];
+  count: number;
+}
+
+export interface UpdateWorkspaceMemberRoleRequest {
+  role: WorkspaceRole;
+}
+
+export interface UpdateWorkspaceMemberRoleResponse {
+  member: WorkspaceMemberItem;
+}
+
+export interface RevokeWorkspaceMemberResponse {
+  user_id: string;
+  status: 'REVOKED';
+}
+
+export interface PreviewStatementImportRequest {
+  workspace_id: string;
+  target_account_id: string;
+  format: StatementImportFormat;
+  content: string;
+}
+
+export interface PreviewStatementRow {
+  external_fingerprint: string;
+  effective_date: string;
+  amount_cents: number;
+  description: string;
+  is_duplicate: boolean;
+  fitid: string | null;
+}
+
+export interface PreviewStatementImportResponse {
+  format: StatementImportFormat;
+  target_account_id: string;
+  total_rows: number;
+  duplicate_rows: number;
+  ready_rows: number;
+  total_inflow_cents: number;
+  total_outflow_cents: number;
+  rows: PreviewStatementRow[];
+}
+
+export interface CommitStatementRowInput {
+  external_fingerprint: string;
+  effective_date: string;
+  amount_cents: number;
+  description: string;
+}
+
+export interface CommitStatementImportRequest {
+  workspace_id: string;
+  target_account_id: string;
+  default_income_account_id: string;
+  default_expense_account_id: string;
+  visibility: Visibility;
+  format: StatementImportFormat;
+  filename: string;
+  rows: CommitStatementRowInput[];
+}
+
+export interface StatementImportBatchSummary {
+  batch_id: string;
+  workspace_id?: string;
+  target_account_id: string;
+  format: StatementImportFormat;
+  filename: string;
+  visibility: Visibility;
+  imported_count: number;
+  skipped_duplicates_count: number;
+  total_inflow_cents: number;
+  total_outflow_cents: number;
+  created_at: string;
+}
+
+export interface CommitStatementImportResponse extends StatementImportBatchSummary {
+  workspace_id: string;
+}
+
+export interface ListImportBatchesResponse {
+  workspace_id: string;
+  batches: StatementImportBatchSummary[];
+  count: number;
+}

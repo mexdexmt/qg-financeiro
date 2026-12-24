@@ -14,8 +14,11 @@ import {
   LayoutGrid,
   LogOut,
   Pencil,
+  Plus,
   RotateCcw,
   Shield,
+  Ticket,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -25,12 +28,13 @@ import {
   type FormEvent,
   type RefObject,
 } from 'react';
-import { ApiClientError } from '../api/client';
+import { ApiClientError, api } from '../api/client';
 import type { HomeModuleConfig } from '../api/types';
 import { DEFAULT_HOME_MODULES, useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { useI18n } from '../i18n/I18nContext';
 import type { Locale } from '../i18n/types';
+import { FamilyWorkspaceModal } from './FamilyWorkspaceModal';
 
 export interface ProfileDrawerProps {
   isOpen: boolean;
@@ -48,6 +52,7 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
     activeWorkspace,
     homeModules,
     selectWorkspace,
+    refreshProfile,
     updateDisplayName,
     updatePreferences,
     changePassword,
@@ -90,26 +95,54 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
   // Logout busy state
   const [loggingOut, setLoggingOut] = useState(false);
 
-  // Sync draft state when opening drawer
+  // Phase 2: Family workspace creation, invite acceptance & management modal
+  const [familyPanel, setFamilyPanel] = useState<'none' | 'create' | 'accept'>('none');
+  const [familyName, setFamilyName] = useState('');
+  const [familyCurrency, setFamilyCurrency] = useState('BRL');
+  const [creatingFamily, setCreatingFamily] = useState(false);
+  const [inviteTokenInput, setInviteTokenInput] = useState('');
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const [familyFeedback, setFamilyFeedback] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [showFamilyModal, setShowFamilyModal] = useState(false);
+
+  // Sync draft state when opening drawer, and purge sensitive tokens/inputs immediately on close
   useEffect(() => {
-    if (isOpen) {
-      setPrefToast(null);
-      setNameFeedback(null);
-      setPasswordFeedback(null);
-      setEditingName(false);
-      setDraftName(user?.display_name ?? '');
+    if (!isOpen) {
+      setInviteTokenInput('');
+      setFamilyFeedback(null);
+      setFamilyPanel('none');
+      setShowFamilyModal(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setShowPasswords(false);
-      // Move focus inside drawer cleanly
-      const frame = requestAnimationFrame(() => {
-        closeBtnRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(frame);
+      return undefined;
     }
-    return undefined;
-  }, [isOpen, user?.display_name]);
+
+    setPrefToast(null);
+    setNameFeedback(null);
+    setPasswordFeedback(null);
+    setFamilyFeedback(null);
+    setFamilyPanel('none');
+    setFamilyName('');
+    setFamilyCurrency(activeWorkspace?.default_currency ?? 'BRL');
+    setInviteTokenInput('');
+    setShowFamilyModal(false);
+    setEditingName(false);
+    setDraftName(user?.display_name ?? '');
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPasswords(false);
+    // Move focus inside drawer cleanly
+    const frame = requestAnimationFrame(() => {
+      closeBtnRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, user?.display_name, activeWorkspace?.default_currency]);
 
   // Escape key & focus trap while open + return focus to avatar button on close
   useEffect(() => {
@@ -118,6 +151,10 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (showFamilyModal) {
+        return;
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -154,7 +191,7 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
       window.removeEventListener('keydown', handleKeyDown);
       triggerEl?.focus();
     };
-  }, [isOpen, onClose, triggerRef]);
+  }, [isOpen, onClose, triggerRef, showFamilyModal]);
 
   if (!isOpen || !user) {
     return null;
@@ -301,6 +338,59 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
     }
   };
 
+  const handleCreateFamilySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFamilyFeedback(null);
+    const trimmed = familyName.trim();
+    if (trimmed.length < 2 || trimmed.length > 80) {
+      setFamilyFeedback({ tone: 'err', text: t.family.errFamilyNameBounds });
+      return;
+    }
+    setCreatingFamily(true);
+    try {
+      const res = await api.createFamilyWorkspace({
+        name: trimmed,
+        default_currency: familyCurrency,
+      });
+      await refreshProfile(res.workspace.id);
+      setFamilyName('');
+      setFamilyPanel('none');
+      setFamilyFeedback({
+        tone: 'ok',
+        text: t.family.familyCreatedToast(res.workspace.name),
+      });
+    } catch (err) {
+      setFamilyFeedback({ tone: 'err', text: formatApiError(err) });
+    } finally {
+      setCreatingFamily(false);
+    }
+  };
+
+  const handleAcceptInviteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFamilyFeedback(null);
+    const trimmedToken = inviteTokenInput.trim();
+    if (!trimmedToken) {
+      setFamilyFeedback({ tone: 'err', text: t.family.errTokenRequired });
+      return;
+    }
+    setAcceptingInvite(true);
+    try {
+      const res = await api.acceptWorkspaceInvite({ token: trimmedToken });
+      setInviteTokenInput('');
+      await refreshProfile(res.workspace.id);
+      setFamilyPanel('none');
+      setFamilyFeedback({
+        tone: 'ok',
+        text: t.family.inviteAcceptedToast(res.workspace.name),
+      });
+    } catch (err) {
+      setFamilyFeedback({ tone: 'err', text: formatApiError(err) });
+    } finally {
+      setAcceptingInvite(false);
+    }
+  };
+
   const handleLogoutClick = async () => {
     setLoggingOut(true);
     try {
@@ -412,6 +502,191 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
                       </button>
                     );
                   })}
+                </div>
+
+                {/* Phase 2: Family Space & Invite Actions */}
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFamilyFeedback(null);
+                        setFamilyPanel((prev) => (prev === 'create' ? 'none' : 'create'));
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                        familyPanel === 'create'
+                          ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                          : 'border-[#E2E8F0] bg-white text-[#111317] hover:border-[#FFD8BF] hover:bg-[#FFF0E6]/50'
+                      }`}
+                    >
+                      <Plus className="h-3 w-3 shrink-0 text-[#FF5500]" />
+                      <span className="truncate">
+                        {t.family.createFamilyCta.replace(/^\+\s*/, '')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFamilyFeedback(null);
+                        setFamilyPanel((prev) => (prev === 'accept' ? 'none' : 'accept'));
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                        familyPanel === 'accept'
+                          ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                          : 'border-[#E2E8F0] bg-white text-[#111317] hover:border-[#FFD8BF] hover:bg-[#FFF0E6]/50'
+                      }`}
+                    >
+                      <Ticket className="h-3 w-3 shrink-0 text-[#FF5500]" />
+                      <span className="truncate">{t.family.acceptInviteCta}</span>
+                    </button>
+                  </div>
+
+                  {activeWorkspace?.type === 'FAMILY' ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowFamilyModal(true)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6]/60 px-3 py-2 text-xs font-semibold text-[#D9480F] transition-colors hover:bg-[#FFF0E6]"
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      <span>{t.family.manageFamilyCta}</span>
+                    </button>
+                  ) : null}
+
+                  {familyFeedback ? (
+                    <div
+                      role={familyFeedback.tone === 'err' ? 'alert' : 'status'}
+                      className={`flex items-start gap-1.5 rounded-xl border px-3 py-2 text-[11px] ${
+                        familyFeedback.tone === 'ok'
+                          ? 'border-[#FFD8BF] bg-[#FFF0E6] text-[#D9480F]'
+                          : 'border-red-200 bg-[#FEF2F2] text-[#DC2626]'
+                      }`}
+                    >
+                      {familyFeedback.tone === 'ok' ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>{familyFeedback.text}</span>
+                    </div>
+                  ) : null}
+
+                  {familyPanel === 'create' ? (
+                    <form
+                      onSubmit={(e) => void handleCreateFamilySubmit(e)}
+                      className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-[#F9FAFC] p-3"
+                    >
+                      <p className="text-xs font-semibold text-[#111317]">
+                        {t.family.createFamilyTitle}
+                      </p>
+                      <div>
+                        <label
+                          htmlFor="drawer-family-name"
+                          className="mb-1 block text-[11px] font-medium text-[#64748B]"
+                        >
+                          {t.family.familyNameLabel}
+                        </label>
+                        <input
+                          id="drawer-family-name"
+                          type="text"
+                          required
+                          minLength={2}
+                          maxLength={80}
+                          value={familyName}
+                          onChange={(e) => setFamilyName(e.target.value)}
+                          placeholder={t.family.familyNamePlaceholder}
+                          className="qg-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="drawer-family-currency"
+                          className="mb-1 block text-[11px] font-medium text-[#64748B]"
+                        >
+                          {t.family.currencyLabel}
+                        </label>
+                        <select
+                          id="drawer-family-currency"
+                          value={familyCurrency}
+                          onChange={(e) => setFamilyCurrency(e.target.value)}
+                          className="qg-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="BRL">BRL (R$)</option>
+                          <option value="USD">USD ($)</option>
+                          <option value="EUR">EUR (€)</option>
+                        </select>
+                      </div>
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setFamilyPanel('none')}
+                          className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] hover:bg-[#F9FAFC]"
+                        >
+                          {t.common.cancel}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={creatingFamily}
+                          className="rounded-lg bg-[#FF5500] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#E64D00] disabled:opacity-60"
+                        >
+                          {creatingFamily
+                            ? t.family.creatingSubmitCta
+                            : t.family.createSubmitCta}
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+
+                  {familyPanel === 'accept' ? (
+                    <form
+                      onSubmit={(e) => void handleAcceptInviteSubmit(e)}
+                      className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-[#F9FAFC] p-3"
+                    >
+                      <p className="text-xs font-semibold text-[#111317]">
+                        {t.family.acceptInviteTitle}
+                      </p>
+                      <div>
+                        <label
+                          htmlFor="drawer-invite-token"
+                          className="mb-1 block text-[11px] font-medium text-[#64748B]"
+                        >
+                          {t.family.inviteTokenLabel}
+                        </label>
+                        <input
+                          id="drawer-invite-token"
+                          type="text"
+                          required
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={inviteTokenInput}
+                          onChange={(e) => setInviteTokenInput(e.target.value)}
+                          placeholder={t.family.inviteTokenPlaceholder}
+                          className="qg-input font-num w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInviteTokenInput('');
+                            setFamilyPanel('none');
+                          }}
+                          className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] hover:bg-[#F9FAFC]"
+                        >
+                          {t.common.cancel}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={acceptingInvite}
+                          className="rounded-lg bg-[#FF5500] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#E64D00] disabled:opacity-60"
+                        >
+                          {acceptingInvite
+                            ? t.family.acceptingSubmitCta
+                            : t.family.acceptSubmitCta}
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -824,6 +1099,21 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
           </button>
         </div>
       </div>
+
+      {activeWorkspace?.type === 'FAMILY' ? (
+        <FamilyWorkspaceModal
+          isOpen={showFamilyModal}
+          onClose={() => setShowFamilyModal(false)}
+          workspace={activeWorkspace}
+          onWorkspaceLeft={async () => {
+            setShowFamilyModal(false);
+            await refreshProfile();
+          }}
+          onRoleSelfChanged={async () => {
+            await refreshProfile(activeWorkspace.id);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

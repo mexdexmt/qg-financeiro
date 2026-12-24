@@ -6,6 +6,7 @@ import type {
   HomeModuleId,
   InstallmentItemStatus,
   InstallmentPlanStatus,
+  InviteStatus,
   StatementStatus,
   Visibility,
   WorkspaceRole,
@@ -73,6 +74,7 @@ export interface TranslationDictionary {
     installmentStatus: Record<InstallmentPlanStatus | InstallmentItemStatus, string>;
     bucketCategory: Record<BucketCategory, string>;
     goalProjection: Record<GoalProjectionStatus, string>;
+    inviteStatus: Record<InviteStatus, string>;
     goalStatusActive: string;
     goalStatusPaused: string;
   };
@@ -205,6 +207,136 @@ export interface TranslationDictionary {
     logoutCta: string;
     loggingOutCta: string;
     preferenceSyncError: string;
+  };
+  family: {
+    // ProfileDrawer inline actions
+    createFamilyCta: string;
+    acceptInviteCta: string;
+    manageFamilyCta: string;
+    createFamilyTitle: string;
+    familyNameLabel: string;
+    familyNamePlaceholder: string;
+    currencyLabel: string;
+    createSubmitCta: string;
+    creatingSubmitCta: string;
+    errFamilyNameBounds: string;
+    familyCreatedToast: (name: string) => string;
+    acceptInviteTitle: string;
+    inviteTokenLabel: string;
+    inviteTokenPlaceholder: string;
+    acceptSubmitCta: string;
+    acceptingSubmitCta: string;
+    errTokenRequired: string;
+    inviteAcceptedToast: (workspaceName: string) => string;
+    // FamilyWorkspaceModal
+    modalTitle: string;
+    modalSubtitle: (workspaceName: string, currency: string) => string;
+    membersTab: (count: number) => string;
+    invitesTab: (pendingCount: number) => string;
+    loadingMembers: string;
+    youBadge: string;
+    joinedOn: (dateText: string) => string;
+    roleSelectAria: (name: string) => string;
+    removeMemberCta: string;
+    leaveWorkspaceCta: string;
+    confirmRemoveCta: string;
+    confirmLeaveCta: string;
+    removingCta: string;
+    leavingCta: string;
+    memberRoleUpdatedToast: string;
+    memberRemovedToast: string;
+    lastOwnerInfo: string;
+    inviteFormTitle: string;
+    inviteEmailLabel: string;
+    inviteEmailPlaceholder: string;
+    inviteRoleLabel: string;
+    expiresInLabel: string;
+    expiresHoursOption: (hours: number) => string;
+    createInviteCta: string;
+    creatingInviteCta: string;
+    errInviteEmailRequired: string;
+    oneTimeTokenTitle: string;
+    oneTimeTokenNotice: string;
+    copyTokenCta: string;
+    copiedTokenCta: string;
+    dismissTokenCta: string;
+    invitesListTitle: string;
+    loadingInvites: string;
+    noInvitesYet: string;
+    expiresOn: (dateText: string) => string;
+    revokeInviteCta: string;
+    revokingInviteCta: string;
+    inviteRevokedToast: string;
+  };
+  imports: {
+    // AccountsLedgerView header + batch history
+    importStatementCta: string;
+    recentBatchesTitle: (count: number) => string;
+    recentBatchesSubtitle: string;
+    loadingBatches: string;
+    noBatchesYet: string;
+    importedCountShort: (count: number) => string;
+    duplicatesSkippedShort: (count: number) => string;
+    inflowShort: string;
+    outflowShort: string;
+    // ImportStatementModal 3-step wizard
+    modalTitle: string;
+    modalSubtitle: string;
+    step1Label: string;
+    step2Label: string;
+    step3Label: string;
+    dropzoneTitle: string;
+    dropzoneSubtitle: string;
+    chooseFileCta: string;
+    selectedFileLabel: string;
+    clearFileCta: string;
+    formatLabel: string;
+    targetAccountLabel: string;
+    noAssetAccountHint: string;
+    incomeAccountLabel: string;
+    expenseAccountLabel: string;
+    noIncomeAccountHint: (currency: string) => string;
+    noExpenseAccountHint: (currency: string) => string;
+    visibilityLabel: string;
+    sharedVisibilityWarning: string;
+    analyzeCta: string;
+    analyzingCta: string;
+    errFileTooLarge: string;
+    errUnsupportedExtension: string;
+    errFileRequired: string;
+    errSelectTargetAccount: string;
+    errSelectCounterAccounts: string;
+    errReadFile: string;
+    // Step 2 preview
+    summaryTotal: string;
+    summaryNew: string;
+    summaryDuplicates: string;
+    summaryInflow: string;
+    summaryOutflow: string;
+    selectAllReadyCta: string;
+    clearSelectionCta: string;
+    selectedCountSummary: (selected: number, ready: number) => string;
+    colSelect: string;
+    colDate: string;
+    colDescription: string;
+    colAmount: string;
+    colStatus: string;
+    statusNew: string;
+    statusDuplicate: string;
+    allDuplicatesNotice: string;
+    counterAccountsSummary: (incomeName: string, expenseName: string) => string;
+    backToUploadCta: string;
+    commitCta: (count: number) => string;
+    committingCta: string;
+    // Step 3 summary
+    completeTitle: string;
+    completeSubtitle: (filename: string) => string;
+    replayedBadge: string;
+    importedMetricLabel: string;
+    skippedMetricLabel: string;
+    totalInflowMetricLabel: string;
+    totalOutflowMetricLabel: string;
+    importAnotherCta: string;
   };
   cards: {
     title: string;
@@ -657,6 +789,26 @@ export interface TranslationDictionary {
     GOAL_NOT_FOUND: string;
     SAME_PASSWORD_FORBIDDEN: string;
     PROJECTION_OVERFLOW: string;
+    WORKSPACE_NOT_FOUND: string;
+    ACCOUNT_NOT_FOUND: string;
+    MEMBER_NOT_FOUND: string;
+    PERSONAL_WORKSPACE_NO_INVITES: string;
+    PERSONAL_WORKSPACE_PROTECTED: string;
+    MEMBER_ALREADY_EXISTS: string;
+    INVITE_ALREADY_PENDING: string;
+    INVITE_NOT_PENDING: string;
+    INVITE_NOT_FOUND: string;
+    INVITE_EXPIRED: string;
+    INVITE_EMAIL_MISMATCH: string;
+    LAST_OWNER_PROTECTED: string;
+    PAYLOAD_TOO_LARGE: string;
+    UNSAFE_IMPORT_PAYLOAD: string;
+    UNSUPPORTED_FORMAT: string;
+    TOO_MANY_ROWS: string;
+    EMPTY_STATEMENT: string;
+    MALFORMED_STATEMENT: string;
+    INVALID_AMOUNT: string;
+    INVALID_DATE: string;
     rateLimitWithWait: (seconds: number) => string;
     rateLimitGeneric: string;
     validationPrefix: (summary: string) => string;

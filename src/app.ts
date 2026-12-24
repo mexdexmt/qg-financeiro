@@ -23,6 +23,7 @@ import { createControlRouter } from './routes/control';
 import { createForecastRouter } from './routes/forecast';
 import { createGoalsRouter } from './routes/goals';
 import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
+import { createImportsRouter } from './routes/imports';
 import { createMeRouter } from './routes/me';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
@@ -79,17 +80,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
       exposedHeaders: ['Idempotency-Replayed'],
     }),
   );
-  app.use(express.json({ limit: '100kb' }));
-
   // Prevent browsers and intermediate proxies from caching sensitive financial API responses
   app.use('/api/v1', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
     next();
   });
-
-  // Public health probes (M0)
-  app.use(createHealthRouter({ checkDb: options.checkDb }));
 
   // Protected route middleware chain:
   // 1. Pre-auth IP limiter prevents unauthenticated / revoked-JWT DB pool floods (QG-SEC-022)
@@ -108,6 +104,23 @@ export function createApp(options: CreateAppOptions = {}): Express {
       keyFn: (req) => `api:user:${req.auth?.userId ?? extractClientIp(req)}`,
     },
   ]);
+
+  // Scoped 768kb JSON body limit ONLY for authenticated bank statement imports (QG-SEC-034):
+  // Mounted BEFORE the strict global 100kb JSON parser, gated behind preAuthIpRateLimiter -> requireAuth -> apiRateLimiter
+  // so unauthenticated requests never allocate a 768kb body buffer while all non-import routes keep the 100kb cap.
+  app.use(
+    '/api/v1/imports',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    express.json({ limit: '768kb' }),
+    createImportsRouter({ importsRepo: repositories.imports }),
+  );
+
+  app.use(express.json({ limit: '100kb' }));
+
+  // Public health probes (M0)
+  app.use(createHealthRouter({ checkDb: options.checkDb }));
 
   // M1/Wave 2 Authentication routes:
   // - /register, /login: public, pre-KDF rate-limited
@@ -145,7 +158,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
     preAuthIpRateLimiter,
     requireAuth,
     apiRateLimiter,
-    createWorkspacesRouter({ workspacesRepo: repositories.workspaces }),
+    createWorkspacesRouter({
+      workspacesRepo: repositories.workspaces,
+      familyRepo: repositories.family,
+      rateLimits,
+    }),
   );
   app.use(
     '/api/v1/accounts',

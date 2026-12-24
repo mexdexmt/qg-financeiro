@@ -64,6 +64,11 @@ interface StoredUserPreferences {
 export function createInMemoryM4Repositories(state: InMemoryM4SharedState): {
   readonly profile: ProfileRepository;
   readonly getSecurityAuditLogs: (userId?: string) => readonly SecurityAuditLogRecord[];
+  readonly appendAuditLog: (
+    userId: string,
+    action: SecurityAuditAction,
+    ipHash: string | null,
+  ) => void;
 } {
   const preferencesByUserId = new Map<string, StoredUserPreferences>();
   const auditLogs: SecurityAuditLogRecord[] = [];
@@ -114,6 +119,7 @@ export function createInMemoryM4Repositories(state: InMemoryM4SharedState): {
   }
 
   return {
+    appendAuditLog,
     getSecurityAuditLogs(userId?: string): readonly SecurityAuditLogRecord[] {
       const filtered =
         userId === undefined ? auditLogs : auditLogs.filter((entry) => entry.userId === userId);
