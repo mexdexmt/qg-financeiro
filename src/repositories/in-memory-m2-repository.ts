@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { generateInstallmentSchedule, resolveBillingCycle } from '../domain/billing-cycle';
+import type { CardSkin } from '../domain/credit-plans';
 import {
   computeCashflowForecast,
   ForecastError,
@@ -80,13 +81,15 @@ export interface InMemorySharedState {
   ) => WorkspaceMembership | null;
 }
 
-interface MutableCreditCard {
+export interface InMemoryMutableCreditCard {
   readonly id: string;
   readonly workspaceId: string;
   readonly ownerUserId: string;
   readonly liabilityAccountId: string;
   readonly name: string;
-  readonly lastFour: string | null;
+  lastFour: string | null;
+  skin: CardSkin;
+  monthlyCeilingCents: number | null;
   readonly currency: string;
   readonly creditLimitCents: number;
   readonly closingDay: number;
@@ -94,9 +97,10 @@ interface MutableCreditCard {
   readonly visibility: Visibility;
   isArchived: boolean;
   readonly createdAt: string;
+  updatedAt: string;
 }
 
-interface MutableCardStatement {
+export interface InMemoryMutableCardStatement {
   readonly id: string;
   readonly workspaceId: string;
   readonly creditCardId: string;
@@ -109,7 +113,7 @@ interface MutableCardStatement {
   paidCents: number;
 }
 
-interface MutableInstallmentPlan {
+export interface InMemoryMutableInstallmentPlan {
   readonly id: string;
   readonly workspaceId: string;
   readonly ownerUserId: string;
@@ -128,7 +132,7 @@ interface MutableInstallmentPlan {
   readonly createdAt: string;
 }
 
-interface MutableInstallmentItem {
+export interface InMemoryMutableInstallmentItem {
   readonly id: string;
   readonly workspaceId: string;
   readonly installmentPlanId: string;
@@ -141,6 +145,11 @@ interface MutableInstallmentItem {
   readonly dueDate: string;
   status: InstallmentItemStatus;
 }
+
+type MutableCreditCard = InMemoryMutableCreditCard;
+type MutableCardStatement = InMemoryMutableCardStatement;
+type MutableInstallmentPlan = InMemoryMutableInstallmentPlan;
+type MutableInstallmentItem = InMemoryMutableInstallmentItem;
 
 interface StoredStatementPayment {
   readonly id: string;
@@ -161,10 +170,22 @@ interface MutableRecurringCashflow extends RecurringCashflowRecord {
   isActive: boolean;
 }
 
+export interface InMemoryM2InternalState {
+  readonly cardsById: Map<string, InMemoryMutableCreditCard>;
+  readonly statementsById: Map<string, InMemoryMutableCardStatement>;
+  readonly plansById: Map<string, InMemoryMutableInstallmentPlan>;
+  readonly itemsById: Map<string, InMemoryMutableInstallmentItem>;
+}
+
 export interface InMemoryM2Bundle {
   readonly cards: CardRepository;
   readonly forecast: ForecastRepository;
   readonly setCardArchived: (cardId: string, isArchived: boolean) => void;
+  readonly getCardVisibility: (
+    cardId: string,
+    workspaceId: string,
+  ) => { readonly visibility: Visibility; readonly ownerUserId: string } | null;
+  readonly internalState: InMemoryM2InternalState;
 }
 
 export function createInMemoryM2Repositories(shared: InMemorySharedState): InMemoryM2Bundle {
@@ -345,6 +366,24 @@ export function createInMemoryM2Repositories(shared: InMemorySharedState): InMem
       card.isArchived = isArchived;
     },
 
+    getCardVisibility(
+      cardId: string,
+      workspaceId: string,
+    ): { readonly visibility: Visibility; readonly ownerUserId: string } | null {
+      const card = cardsById.get(cardId);
+      if (card === undefined || card.workspaceId !== workspaceId) {
+        return null;
+      }
+      return { visibility: card.visibility, ownerUserId: card.ownerUserId };
+    },
+
+    internalState: {
+      cardsById,
+      statementsById,
+      plansById,
+      itemsById,
+    },
+
     cards: {
       async createCard(input: CreateCardInput): Promise<CreditCardRecord> {
         const membership = shared.getActiveMembershipSync(input.workspaceId, input.ownerUserId);
@@ -396,6 +435,7 @@ export function createInMemoryM2Repositories(shared: InMemorySharedState): InMem
             visibility: input.visibility,
             isArchived: false,
             createdAt: new Date().toISOString(),
+            pockets: [],
           };
           shared.accountsById.set(newAcct.id, newAcct);
           liabilityAccountId = newAcct.id;
@@ -455,6 +495,7 @@ export function createInMemoryM2Repositories(shared: InMemorySharedState): InMem
           liabilityAccountId = acct.id;
         }
 
+        const now = new Date().toISOString();
         const card: MutableCreditCard = {
           id: crypto.randomUUID(),
           workspaceId: input.workspaceId,
@@ -462,13 +503,16 @@ export function createInMemoryM2Repositories(shared: InMemorySharedState): InMem
           liabilityAccountId,
           name: input.name,
           lastFour: input.lastFour,
+          skin: input.skin ?? 'black',
+          monthlyCeilingCents: input.monthlyCeilingCents ?? null,
           currency: input.currency,
           creditLimitCents: input.creditLimitCents,
           closingDay: input.closingDay,
           dueDay: input.dueDay,
           visibility: input.visibility,
           isArchived: false,
-          createdAt: new Date().toISOString(),
+          createdAt: now,
+          updatedAt: now,
         };
 
         cardsById.set(card.id, card);

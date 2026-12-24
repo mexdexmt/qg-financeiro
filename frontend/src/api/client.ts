@@ -14,22 +14,33 @@ import type {
   ChangePasswordResponse,
   CommitStatementImportRequest,
   CommitStatementImportResponse,
+  ContainmentPlanResponse,
   CreateAccountRequest,
   CreateCardPurchaseRequest,
   CreateCardRequest,
   CreateCardResponse,
+  CreateFamilyWizardRequest,
+  CreateFamilyWizardResponse,
   CreateFamilyWorkspaceRequest,
   CreateFamilyWorkspaceResponse,
   CreateGoalRequest,
+  CreateNoteRequest,
   CreateRecurringCashflowRequest,
   CreateTransactionRequest,
   CreateWorkspaceInviteRequest,
   CreateWorkspaceInviteResponse,
+  CreditExitPlanResponse,
   DeleteGoalResponse,
+  DeleteNoteResponse,
   DeleteRecurringCashflowResponse,
+  GetCardInvoicesResponse,
   GetMeResponse,
   HealthResponse,
   InstallmentPlanStatus,
+  JoinFamilyRequest,
+  JoinFamilyResponse,
+  LeaveFamilyResponse,
+  LedgerDirection,
   LedgerTransaction,
   ListAccountsResponse,
   ListBucketsResponse,
@@ -38,6 +49,8 @@ import type {
   ListCardStatementsResponse,
   ListGoalsResponse,
   ListImportBatchesResponse,
+  ListNotesParams,
+  ListNotesResponse,
   ListRecurringCashflowsResponse,
   ListTransactionsResponse,
   ListWorkspaceInvitesResponse,
@@ -45,12 +58,15 @@ import type {
   LoginRequest,
   LoginResponse,
   LogoutResponse,
+  NoteItem,
   PayStatementRequest,
   PayStatementResponse,
   PreviewSplitRequest,
   PreviewSplitResponse,
   PreviewStatementImportRequest,
   PreviewStatementImportResponse,
+  PutContainmentPlanRequest,
+  PutCreditExitPlanRequest,
   RecurringCashflowItem,
   RegisterRequest,
   RegisterResponse,
@@ -61,10 +77,16 @@ import type {
   SimulateYieldRequest,
   SimulateYieldResponse,
   StatementStatus,
+  TransactionMetadataResponse,
+  UpdateAccountRequest,
+  UpdateCardAppearanceRequest,
+  UpdateCardAppearanceResponse,
   UpdateGoalRequest,
   UpdateMeRequest,
   UpdateMeResponse,
+  UpdateNoteRequest,
   UpdatePreferencesRequest,
+  UpdateTransactionMetadataRequest,
   UpdateWorkspaceMemberRoleRequest,
   UpdateWorkspaceMemberRoleResponse,
   UserPreferencesResponse,
@@ -295,6 +317,15 @@ export const api = {
     return res.data;
   },
 
+  updateAccount: async (accountId: string, payload: UpdateAccountRequest): Promise<Account> => {
+    const res = await request<Account>({
+      method: 'PATCH',
+      path: `/api/v1/accounts/${encodeURIComponent(accountId)}`,
+      body: payload,
+    });
+    return res.data;
+  },
+
   getAccountBalance: async (
     accountId: string,
     asOf?: string,
@@ -314,6 +345,7 @@ export const api = {
     from_date?: string;
     to_date?: string;
     visibility?: Visibility;
+    direction?: LedgerDirection;
     limit?: number;
     offset?: number;
   }): Promise<ListTransactionsResponse> => {
@@ -323,6 +355,7 @@ export const api = {
       from_date: params.from_date,
       to_date: params.to_date,
       visibility: params.visibility,
+      direction: params.direction,
       limit: params.limit,
       offset: params.offset,
     });
@@ -766,6 +799,191 @@ export const api = {
     const res = await request<ListImportBatchesResponse>({
       method: 'GET',
       path: `/api/v1/imports/batches${qs}`,
+    });
+    return res.data;
+  },
+
+  // Phase 3A: 4-Step Family Onboarding Wizard, Join & Safe Leave
+  createFamilyWizard: async (
+    payload: CreateFamilyWizardRequest,
+  ): Promise<CreateFamilyWizardResponse> => {
+    const res = await request<CreateFamilyWizardResponse>({
+      method: 'POST',
+      path: '/api/v1/families',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  joinFamily: async (payload: JoinFamilyRequest): Promise<JoinFamilyResponse> => {
+    const res = await request<JoinFamilyResponse>({
+      method: 'POST',
+      path: '/api/v1/families/join',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  leaveFamily: async (workspaceId: string): Promise<LeaveFamilyResponse> => {
+    const res = await request<LeaveFamilyResponse>({
+      method: 'DELETE',
+      path: `/api/v1/families/${encodeURIComponent(workspaceId)}/leave`,
+    });
+    return res.data;
+  },
+
+  // Phase 3A: Interactive Ledger Metadata (preserves ledger immutability)
+  updateTransactionMetadata: async (
+    transactionId: string,
+    payload: UpdateTransactionMetadataRequest,
+  ): Promise<TransactionMetadataResponse> => {
+    const res = await request<TransactionMetadataResponse>({
+      method: 'PATCH',
+      path: `/api/v1/control/ledger/${encodeURIComponent(transactionId)}/metadata`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  // Phase 3A: Unified Notes & 1/5/10-Year Plans + Faceted Search
+  listNotes: async (params: ListNotesParams = {}): Promise<ListNotesResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      scope: params.scope,
+      account_id: params.account_id,
+      year: params.year,
+      month: params.month,
+      category: params.category,
+      source_type: params.source_type,
+      horizon: params.horizon,
+      source_id: params.source_id,
+      q: params.q,
+      limit: params.limit,
+      offset: params.offset,
+    });
+    const res = await request<ListNotesResponse>({
+      method: 'GET',
+      path: `/api/v1/notes${qs}`,
+    });
+    return res.data;
+  },
+
+  createNote: async (payload: CreateNoteRequest): Promise<NoteItem> => {
+    const res = await request<NoteItem>({
+      method: 'POST',
+      path: '/api/v1/notes',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  updateNote: async (noteId: string, payload: UpdateNoteRequest): Promise<NoteItem> => {
+    const res = await request<NoteItem>({
+      method: 'PATCH',
+      path: `/api/v1/notes/${encodeURIComponent(noteId)}`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  deleteNote: async (noteId: string): Promise<DeleteNoteResponse> => {
+    const res = await request<DeleteNoteResponse>({
+      method: 'DELETE',
+      path: `/api/v1/notes/${encodeURIComponent(noteId)}`,
+    });
+    return res.data;
+  },
+
+  // Phase 3B: Graphical Card Skins, Horizontal Monthly Invoices, Containment & Exit Plans
+  updateCardAppearance: async (
+    cardId: string,
+    payload: UpdateCardAppearanceRequest,
+  ): Promise<UpdateCardAppearanceResponse> => {
+    const res = await request<UpdateCardAppearanceResponse>({
+      method: 'PATCH',
+      path: `/api/v1/cards/${encodeURIComponent(cardId)}/appearance`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  getCardInvoices: async (params: {
+    workspace_id: string;
+    card_id?: string;
+    month?: string;
+    from_month?: string;
+    months?: number;
+    currency?: string;
+  }): Promise<GetCardInvoicesResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      card_id: params.card_id,
+      month: params.month,
+      from_month: params.from_month,
+      months: params.months,
+      currency: params.currency,
+    });
+    const res = await request<GetCardInvoicesResponse>({
+      method: 'GET',
+      path: `/api/v1/cards/invoices${qs}`,
+    });
+    return res.data;
+  },
+
+  getContainmentPlan: async (params: {
+    workspace_id: string;
+    month?: string;
+    visibility?: Visibility;
+    currency?: string;
+  }): Promise<ContainmentPlanResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      month: params.month,
+      visibility: params.visibility,
+      currency: params.currency,
+    });
+    const res = await request<ContainmentPlanResponse>({
+      method: 'GET',
+      path: `/api/v1/cards/containment-plan${qs}`,
+    });
+    return res.data;
+  },
+
+  putContainmentPlan: async (
+    payload: PutContainmentPlanRequest,
+  ): Promise<ContainmentPlanResponse> => {
+    const res = await request<ContainmentPlanResponse>({
+      method: 'PUT',
+      path: '/api/v1/cards/containment-plan',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  getCreditExitPlan: async (params: {
+    workspace_id: string;
+    visibility?: Visibility;
+    currency?: string;
+  }): Promise<CreditExitPlanResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      visibility: params.visibility,
+      currency: params.currency,
+    });
+    const res = await request<CreditExitPlanResponse>({
+      method: 'GET',
+      path: `/api/v1/cards/credit-exit-plan${qs}`,
+    });
+    return res.data;
+  },
+
+  putCreditExitPlan: async (
+    payload: PutCreditExitPlanRequest,
+  ): Promise<CreditExitPlanResponse> => {
+    const res = await request<CreditExitPlanResponse>({
+      method: 'PUT',
+      path: '/api/v1/cards/credit-exit-plan',
+      body: payload,
     });
     return res.data;
   },

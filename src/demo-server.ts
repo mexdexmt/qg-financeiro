@@ -232,6 +232,7 @@ export async function seedDemoRepositories(): Promise<{
     },
   ];
 
+  const personalTxIdsByKey = new Map<string, string>();
   for (const tx of seedLedgerTxs) {
     const requestHash = computeTransactionRequestHash({
       workspaceId,
@@ -241,7 +242,7 @@ export async function seedDemoRepositories(): Promise<{
       reversalOfTransactionId: null,
       entries: tx.entries,
     });
-    await repositories.ledger.createLedgerTransaction({
+    const createdTx = await repositories.ledger.createLedgerTransaction({
       workspaceId,
       ownerUserId: userId,
       idempotencyKey: tx.key,
@@ -252,14 +253,16 @@ export async function seedDemoRepositories(): Promise<{
       reversalOfTransactionId: null,
       entries: tx.entries,
     });
+    personalTxIdsByKey.set(tx.key, createdTx.transaction.id);
   }
 
-  // 3. Seed 2 Credit Cards with auto-provisioned LIABILITY accounts
+  // 3. Seed 3 Credit Cards with custom Phase 3B skins & auto-provisioned LIABILITY accounts
   const nubank = await repositories.cards.createCard({
     workspaceId,
     ownerUserId: userId,
     name: 'Nubank Platinum',
-    lastFour: '4821',
+    lastFour: '4829',
+    skin: 'black',
     currency: 'BRL',
     creditLimitCents: 1_200_000, // R$ 12.000,00
     closingDay: 25,
@@ -272,11 +275,26 @@ export async function seedDemoRepositories(): Promise<{
     workspaceId,
     ownerUserId: userId,
     name: 'Inter Black',
-    lastFour: '9042',
+    lastFour: '9041',
+    skin: 'qg_orange',
     currency: 'BRL',
     creditLimitCents: 800_000, // R$ 8.000,00
     closingDay: 10,
     dueDay: 17,
+    visibility: 'PRIVATE',
+    autoCreateAccount: true,
+  });
+
+  const c6Carbon = await repositories.cards.createCard({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'C6 Carbon',
+    lastFour: '3317',
+    skin: 'platinum',
+    currency: 'BRL',
+    creditLimitCents: 1_500_000, // R$ 15.000,00
+    closingDay: 15,
+    dueDay: 22,
     visibility: 'PRIVATE',
     autoCreateAccount: true,
   });
@@ -326,6 +344,15 @@ export async function seedDemoRepositories(): Promise<{
       totalCents: 185_000, // R$ 1.850,00 in 10x
       installmentCount: 10,
       expenseAccountId: insuranceExpense.id,
+    },
+    {
+      key: 'demo-purchase-notebook-accessories-6x',
+      cardId: c6Carbon.id,
+      description: 'Teclado Mecânico & Dock USB-C',
+      purchaseDate: demoAnchorDate(3),
+      totalCents: 150_000, // R$ 1.500,00 in 6x
+      installmentCount: 6,
+      expenseAccountId: electronicsExpense.id,
     },
   ];
 
@@ -534,7 +561,7 @@ export async function seedDemoRepositories(): Promise<{
     { accountId: familyChecking.id, amountCents: 750_000, memo: 'Aporte inicial família' },
     { accountId: familyIncome.id, amountCents: -750_000, memo: 'Aporte conjunto mensal' },
   ];
-  await repositories.ledger.createLedgerTransaction({
+  const familyOpeningTx = await repositories.ledger.createLedgerTransaction({
     workspaceId: familyWorkspace.id,
     ownerUserId: userId,
     idempotencyKey: 'demo-family-seed-income-1',
@@ -557,7 +584,7 @@ export async function seedDemoRepositories(): Promise<{
     { accountId: familyGroceries.id, amountCents: 100_000, memo: 'Compras do mês' },
     { accountId: familyChecking.id, amountCents: -100_000, memo: 'Débito conta conjunta' },
   ];
-  await repositories.ledger.createLedgerTransaction({
+  const familyGroceriesTx = await repositories.ledger.createLedgerTransaction({
     workspaceId: familyWorkspace.id,
     ownerUserId: partnerRegistered.user.id,
     idempotencyKey: 'demo-family-seed-groceries-1',
@@ -574,6 +601,357 @@ export async function seedDemoRepositories(): Promise<{
     visibility: 'SHARED',
     reversalOfTransactionId: null,
     entries: familyGroceriesEntries,
+  });
+
+  // 9. Seed Phase 3A Transaction Metadata (categories & counterparties) + Unified Notes & 1/5/10y Plans
+  const salaryTxId = personalTxIdsByKey.get('demo-seed-salary-01');
+  const housingTxId = personalTxIdsByKey.get('demo-seed-housing-02');
+  const groceriesTxId = personalTxIdsByKey.get('demo-seed-groceries-03');
+
+  if (salaryTxId !== undefined) {
+    await repositories.phase3a.ledgerMetadata.upsertMetadata({
+      transactionId: salaryTxId,
+      userId,
+      category: 'Salário',
+      counterparty: 'Empresa Tech Brasil S.A.',
+      ipHash: null,
+    });
+  }
+  if (housingTxId !== undefined) {
+    await repositories.phase3a.ledgerMetadata.upsertMetadata({
+      transactionId: housingTxId,
+      userId,
+      category: 'Moradia',
+      counterparty: 'Imobiliária Central',
+      ipHash: null,
+    });
+  }
+  if (groceriesTxId !== undefined) {
+    await repositories.phase3a.ledgerMetadata.upsertMetadata({
+      transactionId: groceriesTxId,
+      userId,
+      category: 'Alimentação',
+      counterparty: 'Supermercado Pão & Arte',
+      ipHash: null,
+    });
+  }
+
+  await repositories.phase3a.ledgerMetadata.upsertMetadata({
+    transactionId: familyOpeningTx.transaction.id,
+    userId,
+    category: 'Receitas',
+    counterparty: 'Aporte Casal',
+    ipHash: null,
+  });
+  await repositories.phase3a.ledgerMetadata.upsertMetadata({
+    transactionId: familyGroceriesTx.transaction.id,
+    userId: partnerRegistered.user.id,
+    category: 'Alimentação',
+    counterparty: 'Mercado da Família',
+    ipHash: null,
+  });
+
+  // Personal 1y / 5y / 10y plans (Phase 3C 'document' format with headings, bullets & checklists)
+  await repositories.phase3a.notes.createNote({
+    workspaceId,
+    authorUserId: userId,
+    scope: 'personal',
+    sourceType: 'plan',
+    format: 'document',
+    horizon: '1y',
+    sourceId: null,
+    accountId: emergencyAsset.id,
+    category: 'Reserva',
+    noteDate: demoAnchorDate(2),
+    title: 'Completar Reserva de 12 Meses em CDB Liquidez Diária',
+    content: [
+      '## Objetivo Central (12 Meses)',
+      'Consolidar a reserva de emergência completa (R$ 48.000,00) em CDB 100% CDI com liquidez D+0 sem comprometer o fluxo de caixa mensal.',
+      '',
+      '## Regras de Aporte',
+      '- Transferir R$ 2.000,00 todo dia 02 imediatamente após o crédito do salário',
+      '- Direcionar 50% de bônus, 13º e restituição do IRPF para o CDB Liquidez Diária',
+      '- Revisar taxa líquida e cobertura FGC a cada 6 meses',
+      '',
+      '## Checklist de Execução',
+      '- [x] Mapear custo fixo mensal essencial (R$ 4.000/mês)',
+      '- [x] Atingir os primeiros 6 meses de liquidez (R$ 24.000)',
+      '- [ ] Alcançar meta de 12 meses completos (R$ 48.000)',
+      '- [ ] Configurar revisão semestral de rentabilidade real',
+    ].join('\n'),
+    ipHash: null,
+  });
+  await repositories.phase3a.notes.createNote({
+    workspaceId,
+    authorUserId: userId,
+    scope: 'personal',
+    sourceType: 'plan',
+    format: 'document',
+    horizon: '5y',
+    sourceId: null,
+    accountId: fixedIncomeAsset.id,
+    category: 'Investimentos',
+    noteDate: demoAnchorDate(4),
+    title: 'Rebalancear Carteira 50/20/22/8 e Atingir R$ 250k em Ativos',
+    content: [
+      '## Estratégia de Alocação (50/20/22/8)',
+      'Manter disciplina de rebalanceamento trimestral via aportes novos, evitando vendas desnecessárias e giro excessivo de carteira.',
+      '',
+      '## Pilares da Carteira',
+      '- 50% Reserva de Emergência e liquidez imediata',
+      '- 20% Renda Fixa Tesouro IPCA+ 2035 (proteção inflacionária)',
+      '- 22% Renda Variável diversificada (ETFs globais e ações de qualidade)',
+      '- 8% Metas de médio prazo, viagens e qualidade de vida',
+      '',
+      '## Marcos do Plano de 5 Anos',
+      '- [x] Configurar pesos-alvo nos Baldes de Alocação (10.000 bps)',
+      '- [x] Vincular contas patrimoniais para medir drift em tempo real',
+      '- [ ] Superar R$ 150.000 em ativos investidos no Ano 3',
+      '- [ ] Atingir R$ 250.000 em patrimônio produtivo no Ano 5',
+    ].join('\n'),
+    ipHash: null,
+  });
+  await repositories.phase3a.notes.createNote({
+    workspaceId,
+    authorUserId: userId,
+    scope: 'personal',
+    sourceType: 'plan',
+    format: 'document',
+    horizon: '10y',
+    sourceId: null,
+    accountId: variableIncomeAsset.id,
+    category: 'Independência',
+    noteDate: demoAnchorDate(5),
+    title: 'Independência Financeira Parcial (Renda Passiva Real)',
+    content: [
+      '## Visão de 10 Anos',
+      'Construir carteira diversificada capaz de cobrir 100% dos custos essenciais mensais ajustados pela inflação.',
+      '',
+      '## Checklist Estratégico',
+      '- [x] Eliminar rotativo e manter teto mensal nos cartões',
+      '- [ ] Atingir taxa de poupança recorrente acima de 28%',
+      '- [ ] Reinvestir 100% de dividendos e cupons até o Ano 10',
+    ].join('\n'),
+    ipHash: null,
+  });
+
+  // Family 1y / 5y / 10y plans
+  await repositories.phase3a.notes.createNote({
+    workspaceId: familyWorkspace.id,
+    authorUserId: userId,
+    scope: 'family',
+    sourceType: 'plan',
+    format: 'document',
+    horizon: '1y',
+    sourceId: null,
+    accountId: familyChecking.id,
+    category: 'Moradia',
+    noteDate: demoAnchorDate(3),
+    title: 'Orçamento Anual da Casa e Fundo de Manutenção',
+    content: [
+      '## Fundo Anual da Residência',
+      'Separar R$ 600,00/mês na conta conjunta para cobrir despesas sazonais sem estourar o orçamento mensal.',
+      '',
+      '## Itens Cobertos',
+      '- IPTU à vista com desconto',
+      '- Seguro residencial e revisão preventiva anual',
+      '- Manutenções elétricas e hidráulicas emergenciais',
+      '',
+      '## Checklist da Família',
+      '- [x] Criar sub-balão Fundo Manutenção Anual na Conta Conjunta',
+      '- [ ] Quitar IPTU à vista no próximo exercício',
+      '- [ ] Revisar plano de internet e condomínio no 2º semestre',
+    ].join('\n'),
+    ipHash: null,
+  });
+  await repositories.phase3a.notes.createNote({
+    workspaceId: familyWorkspace.id,
+    authorUserId: partnerRegistered.user.id,
+    scope: 'family',
+    sourceType: 'plan',
+    horizon: '5y',
+    sourceId: null,
+    accountId: familyChecking.id,
+    category: 'Viagens',
+    noteDate: demoAnchorDate(5),
+    title: 'Viagem Internacional da Família e Reforma do Apartamento',
+    content: 'Alocar 8% das receitas mensais conjuntas para projetos de médio prazo sem usar crédito rotativo.',
+    ipHash: null,
+  });
+  await repositories.phase3a.notes.createNote({
+    workspaceId: familyWorkspace.id,
+    authorUserId: userId,
+    scope: 'family',
+    sourceType: 'plan',
+    horizon: '10y',
+    sourceId: null,
+    accountId: null,
+    category: 'Patrimônio',
+    noteDate: demoAnchorDate(6),
+    title: 'Patrimônio Familiar de Longo Prazo e Educação',
+    content: 'Consolidar reservas de longo prazo em títulos indexados à inflação e fundos de índice.',
+    ipHash: null,
+  });
+
+  // Synced transaction, card, and free notes
+  if (groceriesTxId !== undefined) {
+    await repositories.phase3a.notes.createNote({
+      workspaceId,
+      authorUserId: userId,
+      scope: 'personal',
+      sourceType: 'transaction',
+      horizon: null,
+      sourceId: groceriesTxId,
+      accountId: checking.id,
+      category: 'Alimentação',
+      noteDate: demoAnchorDate(5),
+      title: 'Compra mensal atacarejo + feira orgânica',
+      content: 'Incluiu estoque de limpeza para 2 meses; valor ficou R$ 120 abaixo do teto planejado.',
+      ipHash: null,
+    });
+  }
+  await repositories.phase3a.notes.createNote({
+    workspaceId: familyWorkspace.id,
+    authorUserId: partnerRegistered.user.id,
+    scope: 'family',
+    sourceType: 'transaction',
+    horizon: null,
+    sourceId: familyGroceriesTx.transaction.id,
+    accountId: familyChecking.id,
+    category: 'Alimentação',
+    noteDate: demoAnchorDate(6),
+    title: 'Recibo compra quinzenal da casa',
+    content: 'Dividido igualmente no orçamento da família; sem itens extras fora da lista.',
+    ipHash: null,
+  });
+  await repositories.phase3a.notes.createNote({
+    workspaceId,
+    authorUserId: userId,
+    scope: 'personal',
+    sourceType: 'card',
+    horizon: null,
+    sourceId: nubank.id,
+    accountId: null,
+    category: 'Cartões',
+    noteDate: demoAnchorDate(4),
+    title: 'Melhor dia de compra Nubank Platinum (dia 25)',
+    content: 'Concentrar parcelas maiores a partir do dia 25 para ganhar até 40 dias de fôlego no fluxo de caixa.',
+    ipHash: null,
+  });
+  await repositories.phase3a.notes.createNote({
+    workspaceId,
+    authorUserId: userId,
+    scope: 'personal',
+    sourceType: 'free',
+    horizon: null,
+    sourceId: null,
+    accountId: checking.id,
+    category: 'Impostos',
+    noteDate: demoAnchorDate(7),
+    title: 'Checklist Declaração Anual IRPF',
+    content: 'Baixar informes de rendimentos do banco principal e corretora até o fim do mês.',
+    ipHash: null,
+  });
+
+  // 10. Seed Phase 3B Credit Containment Plan (global + per-card ceilings) & 12-Month Exit Plan
+  await repositories.phase3b.upsertContainmentPlan({
+    workspaceId,
+    userId,
+    visibility: 'PRIVATE',
+    currency: 'BRL',
+    month: currentMonth,
+    globalMonthlyCeilingCents: 165_000, // R$ 1.650,00 global cap -> shows live WARNING/EXCEEDED ramp
+    cardCeilings: [
+      { cardId: nubank.id, monthlyCeilingCents: 80_000 }, // R$ 800,00
+      { cardId: inter.id, monthlyCeilingCents: 60_000 }, // R$ 600,00
+      { cardId: c6Carbon.id, monthlyCeilingCents: 45_000 }, // R$ 450,00
+    ],
+    ipHash: null,
+  });
+
+  await repositories.phase3b.upsertCreditExitPlan({
+    workspaceId,
+    userId,
+    visibility: 'PRIVATE',
+    currency: 'BRL',
+    monthlyCreditCapCents: 110_000, // R$ 1.100,00 monthly glidepath cap
+    targetMonths: 12,
+    startMonth: currentMonth,
+    ipHash: null,
+  });
+
+  // 11. Seed Phase 3C Account Sub-Balloons (pockets — organizational only, ledger balances untouched)
+  await repositories.accounts.updateAccount({
+    accountId: checking.id,
+    userId,
+    pockets: [
+      {
+        name: 'Reserva Imediata',
+        allocatedCents: 350_000, // R$ 3.500,00
+        targetCents: 500_000, // R$ 5.000,00
+        note: 'Colchão operacional na conta corrente para imprevistos do mês',
+        sortOrder: 0,
+      },
+      {
+        name: 'Contas do Mês',
+        allocatedCents: 420_000, // R$ 4.200,00
+        targetCents: 450_000, // R$ 4.500,00
+        note: 'Aluguel, condomínio, energia e mercado previstos',
+        sortOrder: 1,
+      },
+      {
+        name: 'Viagem',
+        allocatedCents: 150_000, // R$ 1.500,00
+        targetCents: 600_000, // R$ 6.000,00
+        note: 'Reserva mensal para férias de fim de ano',
+        sortOrder: 2,
+      },
+    ],
+    ipHash: null,
+  });
+
+  await repositories.accounts.updateAccount({
+    accountId: emergencyAsset.id,
+    userId,
+    pockets: [
+      {
+        name: 'Liquidez Diária 6m',
+        allocatedCents: 1_800_000, // R$ 18.000,00
+        targetCents: 2_400_000, // R$ 24.000,00
+        note: 'Primeiros 6 meses de custo fixo em CDB 100% CDI com resgate D+0',
+        sortOrder: 0,
+      },
+      {
+        name: 'Impostos & Seguros Anuais',
+        allocatedCents: 1_000_000, // R$ 10.000,00
+        targetCents: 1_200_000, // R$ 12.000,00
+        note: 'IPTU, IPVA e renovações anuais sem parcelamento',
+        sortOrder: 1,
+      },
+    ],
+    ipHash: null,
+  });
+
+  await repositories.accounts.updateAccount({
+    accountId: familyChecking.id,
+    userId,
+    pockets: [
+      {
+        name: 'Casa & Condomínio',
+        allocatedCents: 400_000, // R$ 4.000,00
+        targetCents: 450_000, // R$ 4.500,00
+        note: 'Despesas fixas compartilhadas do mês',
+        sortOrder: 0,
+      },
+      {
+        name: 'Fundo Manutenção Anual',
+        allocatedCents: 250_000, // R$ 2.500,00
+        targetCents: 600_000, // R$ 6.000,00
+        note: 'Revisões, reparos e seguros residenciais',
+        sortOrder: 1,
+      },
+    ],
+    ipHash: null,
   });
 
   return { repositories, userId, workspaceId, familyWorkspaceId: familyWorkspace.id };

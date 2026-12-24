@@ -19,6 +19,7 @@ import {
   type UserPasswordRecord,
   type UserPreferencesRecord,
   type UserProfileRecord,
+  type UserTheme,
 } from './m4-types';
 import type { MembershipStatus, WorkspaceRole, WorkspaceSummary, WorkspaceType } from './types';
 
@@ -58,6 +59,7 @@ interface StoredUserPreferences {
   locale: UserLocale;
   hideValues: boolean;
   homeModules: HomeModulePreference[];
+  theme: UserTheme;
   updatedAt: string;
 }
 
@@ -140,11 +142,13 @@ export function createInMemoryM4Repositories(state: InMemoryM4SharedState): {
                 locale: storedPrefs.locale,
                 hideValues: storedPrefs.hideValues,
                 homeModules: sortHomeModules(storedPrefs.homeModules),
+                theme: storedPrefs.theme,
               }
             : {
                 locale: 'pt-BR' as const,
                 hideValues: false,
                 homeModules: cloneDefaultHomeModules(),
+                theme: 'light' as const,
               };
 
         return {
@@ -196,6 +200,7 @@ export function createInMemoryM4Repositories(state: InMemoryM4SharedState): {
           locale: stored.locale,
           hideValues: stored.hideValues,
           homeModules: sortHomeModules(stored.homeModules),
+          theme: stored.theme,
           updatedAt: stored.updatedAt,
         };
       },
@@ -213,6 +218,7 @@ export function createInMemoryM4Repositories(state: InMemoryM4SharedState): {
               : existing !== undefined
                 ? sortHomeModules(existing.homeModules)
                 : cloneDefaultHomeModules(),
+          theme: input.theme ?? existing?.theme ?? 'light',
           updatedAt: now,
         };
 
@@ -223,6 +229,7 @@ export function createInMemoryM4Repositories(state: InMemoryM4SharedState): {
           locale: next.locale,
           hideValues: next.hideValues,
           homeModules: sortHomeModules(next.homeModules),
+          theme: next.theme,
           updatedAt: next.updatedAt,
         };
       },

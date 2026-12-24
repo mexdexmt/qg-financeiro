@@ -1,14 +1,19 @@
 import crypto from 'node:crypto';
+import type { LedgerDirection } from '../domain/notes-facets';
 import { HttpError } from '../http/errors';
 import type { CardRepository, ForecastRepository } from './m2-types';
 import type { BucketRepository, GoalRepository } from './m3-types';
 import type { ProfileRepository } from './m4-types';
 import type { FamilyRepository, ImportRepository } from './m5-types';
+import type { Phase3aRepositories } from './m6-types';
+import type { Phase3bRepositories } from './m7-types';
 
 export * from './m2-types';
 export * from './m3-types';
 export * from './m4-types';
 export * from './m5-types';
+export * from './m6-types';
+export * from './m7-types';
 
 export type WorkspaceType = 'PERSONAL' | 'FAMILY';
 export type WorkspaceRole = 'OWNER' | 'PARTNER' | 'VIEWER';
@@ -81,6 +86,28 @@ export interface WorkspaceMembership {
   readonly role: WorkspaceRole;
 }
 
+export interface AccountPocketRecord {
+  readonly id: string;
+  readonly accountId: string;
+  readonly workspaceId: string;
+  readonly name: string;
+  readonly allocatedCents: number;
+  readonly targetCents: number | null;
+  readonly note: string | null;
+  readonly sortOrder: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface UpsertAccountPocketInput {
+  readonly id?: string;
+  readonly name: string;
+  readonly allocatedCents: number;
+  readonly targetCents: number | null;
+  readonly note: string | null;
+  readonly sortOrder: number;
+}
+
 export interface AccountRecord {
   readonly id: string;
   readonly workspaceId: string;
@@ -92,6 +119,7 @@ export interface AccountRecord {
   readonly visibility: Visibility;
   readonly isArchived: boolean;
   readonly createdAt: string;
+  readonly pockets: readonly AccountPocketRecord[];
 }
 
 export interface CreateAccountInput {
@@ -102,6 +130,16 @@ export interface CreateAccountInput {
   readonly subtype: AccountSubtype;
   readonly currency: string;
   readonly visibility: Visibility;
+}
+
+export interface UpdateAccountInput {
+  readonly accountId: string;
+  readonly userId: string;
+  readonly name?: string;
+  readonly subtype?: AccountSubtype;
+  readonly visibility?: Visibility;
+  readonly pockets?: readonly UpsertAccountPocketInput[];
+  readonly ipHash: string | null;
 }
 
 export interface ListVisibleAccountsInput {
@@ -145,6 +183,12 @@ export interface LedgerTransactionRecord {
   readonly reversalOfTransactionId: string | null;
   readonly createdAt: string;
   readonly entries: readonly LedgerEntryRecord[];
+  readonly customDescription?: string | null;
+  readonly category?: string | null;
+  readonly counterparty?: string | null;
+  readonly customDate?: string | null;
+  readonly notesCount?: number;
+  readonly direction?: LedgerDirection;
 }
 
 export interface CreateLedgerEntryInput {
@@ -177,6 +221,7 @@ export interface ListVisibleTransactionsInput {
   readonly fromDate?: string;
   readonly toDate?: string;
   readonly visibility?: Visibility;
+  readonly direction?: LedgerDirection;
   readonly limit: number;
   readonly offset: number;
 }
@@ -207,6 +252,7 @@ export interface WorkspaceRepository {
 export interface AccountRepository {
   createAccount(input: CreateAccountInput): Promise<AccountRecord>;
   listVisibleAccounts(input: ListVisibleAccountsInput): Promise<AccountRecord[]>;
+  updateAccount(input: UpdateAccountInput): Promise<AccountRecord>;
   getAccountBalance(input: {
     readonly accountId: string;
     readonly userId: string;
@@ -235,6 +281,8 @@ export interface M1Repositories {
   readonly profile: ProfileRepository;
   readonly family: FamilyRepository;
   readonly imports: ImportRepository;
+  readonly phase3a: Phase3aRepositories;
+  readonly phase3b: Phase3bRepositories;
 }
 
 // ============================================================================

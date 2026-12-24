@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { CardSkin } from '../domain/credit-plans';
 import type { CashflowForecastResult } from '../domain/forecast';
 import type { RemainderStrategy } from '../domain/money';
 import type { Visibility } from './types';
@@ -15,6 +16,8 @@ export interface CreditCardRecord {
   readonly liabilityAccountId: string;
   readonly name: string;
   readonly lastFour: string | null;
+  readonly skin: CardSkin;
+  readonly monthlyCeilingCents: number | null;
   readonly currency: string;
   readonly creditLimitCents: number;
   readonly closingDay: number;
@@ -39,6 +42,8 @@ export interface CreateCardInput {
   readonly ownerUserId: string;
   readonly name: string;
   readonly lastFour: string | null;
+  readonly skin?: CardSkin;
+  readonly monthlyCeilingCents?: number | null;
   readonly currency: string;
   readonly creditLimitCents: number;
   readonly closingDay: number;

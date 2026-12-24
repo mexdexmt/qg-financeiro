@@ -364,6 +364,200 @@ export interface StatementImportModule {
   ): string;
 }
 
+export type NoteScope = 'personal' | 'family';
+export type NoteSourceType = 'free' | 'plan' | 'transaction' | 'card';
+export type NoteHorizon = '1y' | '5y' | '10y';
+export type LedgerDirection = 'inflow' | 'outflow' | 'transfer';
+
+export interface FamilyPresetBucketItem {
+  readonly name: string;
+  readonly category: string;
+  readonly targetBps: BasisPoints;
+  readonly sortOrder: number;
+}
+
+export interface DirectionEntryInput {
+  accountType: 'ASSET' | 'LIABILITY' | 'INCOME' | 'EXPENSE' | 'EQUITY';
+  amountCents: number;
+}
+
+export interface FacetableNote {
+  id: string;
+  workspaceId: string;
+  scope: NoteScope;
+  sourceType: NoteSourceType;
+  horizon: NoteHorizon | null;
+  sourceId: string | null;
+  accountId: string | null;
+  accountName: string | null;
+  category: string | null;
+  noteDate: string; // 'YYYY-MM-DD'
+  title: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface NotesFilterInput {
+  scope?: 'personal' | 'family' | 'both';
+  accountId?: string;
+  year?: number;
+  month?: number;
+  category?: string;
+  sourceType?: NoteSourceType;
+  horizon?: NoteHorizon;
+  sourceId?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface FacetValueCount<T extends string | number = string> {
+  value: T;
+  count: number;
+}
+
+export interface AccountFacetCount {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface NotesFacetsResult {
+  scope: FacetValueCount<NoteScope>[];
+  account: AccountFacetCount[];
+  year: FacetValueCount<number>[];
+  month: FacetValueCount<number>[];
+  category: FacetValueCount<string>[];
+  sourceType: FacetValueCount<NoteSourceType>[];
+  horizon: FacetValueCount<NoteHorizon>[];
+}
+
+export interface FilteredNotesResult<T extends FacetableNote> {
+  items: T[];
+  total: number;
+  facets: NotesFacetsResult;
+}
+
+export interface NotesFacetsModule {
+  readonly FAMILY_PRESET_50_20_22_8: readonly FamilyPresetBucketItem[];
+  deriveTransactionDirection(entries: readonly DirectionEntryInput[]): LedgerDirection;
+  filterAndComputeNoteFacets<T extends FacetableNote>(
+    visibleNotes: readonly T[],
+    filters: NotesFilterInput,
+  ): FilteredNotesResult<T>;
+}
+
+export type CardSkin =
+  | 'black'
+  | 'platinum'
+  | 'green'
+  | 'blue'
+  | 'qg_orange'
+  | 'graphite'
+  | 'burgundy';
+
+export type CreditPlanErrorCode =
+  | 'INVALID_INTEGER_CENTS'
+  | 'INVALID_CEILING_CENTS'
+  | 'INVALID_MONTHLY_CAP_CENTS'
+  | 'INVALID_TARGET_MONTHS'
+  | 'INVALID_YEAR_MONTH'
+  | 'INVALID_CARD_ID'
+  | 'DUPLICATE_CARD_ID';
+
+export interface CreditPlanErrorInstance extends Error {
+  readonly code: CreditPlanErrorCode;
+}
+
+export interface CreditPlanErrorConstructor {
+  new (code: CreditPlanErrorCode, message: string): CreditPlanErrorInstance;
+  readonly prototype: CreditPlanErrorInstance;
+}
+
+export type ContainmentAlertStatus = 'SAFE' | 'WARNING' | 'EXCEEDED';
+
+export interface CardContainmentInput {
+  cardId: string;
+  cardName: string;
+  monthlyCeilingCents: Cents | null;
+  monthTotalCents: Cents;
+}
+
+export interface ContainmentStatusInput {
+  month: BillingYearMonth;
+  globalMonthlyCeilingCents: Cents;
+  cards: readonly CardContainmentInput[];
+}
+
+export interface CardContainmentEvaluation {
+  cardId: string;
+  cardName: string;
+  monthlyCeilingCents: Cents | null;
+  monthTotalCents: Cents;
+  utilizationBps: number | null;
+  remainingCents: Cents | null;
+  status: ContainmentAlertStatus;
+}
+
+export interface ContainmentStatusResult {
+  month: BillingYearMonth;
+  globalMonthlyCeilingCents: Cents;
+  totalMonthCents: Cents;
+  globalUtilizationBps: number;
+  remainingGlobalCents: Cents;
+  globalStatus: ContainmentAlertStatus;
+  cards: CardContainmentEvaluation[];
+}
+
+export type ExitPlanStatus = 'DEBT_FREE' | 'ON_TRACK' | 'COMPROMISED';
+
+export interface CreditExitPlanInput {
+  monthlyCreditCapCents: Cents;
+  targetMonths: number;
+  startMonth: BillingYearMonth;
+  committedByMonth: Readonly<Record<BillingYearMonth, Cents>>;
+}
+
+export interface ExitPlanMonthPoint {
+  month: BillingYearMonth;
+  monthIndex: number;
+  targetCapCents: Cents;
+  committedCents: Cents;
+  excessCents: Cents;
+  isCompromised: boolean;
+}
+
+export interface CreditExitPlanSummary {
+  compromisedMonthsCount: number;
+  firstCompromisedMonth: BillingYearMonth | null;
+  totalExcessCents: Cents;
+  totalCommittedHorizonCents: Cents;
+  beyondHorizonCommittedCents: Cents;
+  projectedZeroMonth: BillingYearMonth | null;
+  withinTargetHorizon: boolean;
+  planStatus: ExitPlanStatus;
+}
+
+export interface CreditExitPlanResult {
+  startMonth: BillingYearMonth;
+  targetMonths: number;
+  monthlyCreditCapCents: Cents;
+  months: ExitPlanMonthPoint[];
+  summary: CreditExitPlanSummary;
+}
+
+export interface CreditPlansModule {
+  readonly CARD_SKINS: readonly CardSkin[];
+  readonly MIN_EXIT_PLAN_MONTHS: 1;
+  readonly MAX_EXIT_PLAN_MONTHS: 60;
+  readonly CONTAINMENT_WARNING_THRESHOLD_BPS: 8_000;
+  readonly CONTAINMENT_EXCEEDED_THRESHOLD_BPS: 10_000;
+  readonly MAX_PLAN_CENTS: 10_000_000_000_000;
+  readonly CreditPlanError: CreditPlanErrorConstructor;
+  evaluateContainmentStatus(input: ContainmentStatusInput): ContainmentStatusResult;
+  evaluateCreditExitPlan(input: CreditExitPlanInput): CreditExitPlanResult;
+}
+
 // ============================================================================
 // Typed Runtime Domain Loader (TDD Red-Phase safe for `tsc --noEmit`)
 // ============================================================================
@@ -373,6 +567,8 @@ const SPEC_02_REFERENCE = 'docs/specs/02-cards-installments-and-forecast-spec.md
 const SPEC_03_REFERENCE = 'docs/specs/03-allocation-buckets-and-goals-spec.md';
 const SPEC_04_REFERENCE = 'docs/specs/04-profile-preferences-and-simulator-spec.md';
 const SPEC_05_REFERENCE = 'docs/specs/05-phase2-family-and-imports-spec.md';
+const SPEC_06_REFERENCE = 'docs/specs/06-phase3a-family-notes-ledger-spec.md';
+const SPEC_07_REFERENCE = 'docs/specs/07-phase3b-cards-deck-containment-spec.md';
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 function loadDomainExports(
@@ -788,6 +984,125 @@ export function loadStatementImportModule(): StatementImportModule {
   };
 }
 
+export function loadNotesFacetsModule(): NotesFacetsModule {
+  const { relativePath, exportsRecord } = loadDomainExports('notes-facets', SPEC_06_REFERENCE);
+
+  return {
+    get FAMILY_PRESET_50_20_22_8(): readonly FamilyPresetBucketItem[] {
+      return requireConstantExport<readonly FamilyPresetBucketItem[]>(
+        exportsRecord,
+        'FAMILY_PRESET_50_20_22_8',
+        relativePath,
+        SPEC_06_REFERENCE,
+      );
+    },
+    deriveTransactionDirection(entries: readonly DirectionEntryInput[]): LedgerDirection {
+      const fn = requireFunctionExport<NotesFacetsModule['deriveTransactionDirection']>(
+        exportsRecord,
+        'deriveTransactionDirection',
+        relativePath,
+        SPEC_06_REFERENCE,
+      );
+      return fn(entries);
+    },
+    filterAndComputeNoteFacets<T extends FacetableNote>(
+      visibleNotes: readonly T[],
+      filters: NotesFilterInput,
+    ): FilteredNotesResult<T> {
+      const fn = requireFunctionExport<
+        (notes: readonly FacetableNote[], f: NotesFilterInput) => FilteredNotesResult<FacetableNote>
+      >(
+        exportsRecord,
+        'filterAndComputeNoteFacets',
+        relativePath,
+        SPEC_06_REFERENCE,
+      );
+      return fn(visibleNotes, filters) as FilteredNotesResult<T>;
+    },
+  };
+}
+
+export function loadCreditPlansModule(): CreditPlansModule {
+  const { relativePath, exportsRecord } = loadDomainExports('credit-plans', SPEC_07_REFERENCE);
+
+  return {
+    get CARD_SKINS(): readonly CardSkin[] {
+      return requireConstantExport<readonly CardSkin[]>(
+        exportsRecord,
+        'CARD_SKINS',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    get MIN_EXIT_PLAN_MONTHS(): 1 {
+      return requireConstantExport<1>(
+        exportsRecord,
+        'MIN_EXIT_PLAN_MONTHS',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    get MAX_EXIT_PLAN_MONTHS(): 60 {
+      return requireConstantExport<60>(
+        exportsRecord,
+        'MAX_EXIT_PLAN_MONTHS',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    get CONTAINMENT_WARNING_THRESHOLD_BPS(): 8_000 {
+      return requireConstantExport<8_000>(
+        exportsRecord,
+        'CONTAINMENT_WARNING_THRESHOLD_BPS',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    get CONTAINMENT_EXCEEDED_THRESHOLD_BPS(): 10_000 {
+      return requireConstantExport<10_000>(
+        exportsRecord,
+        'CONTAINMENT_EXCEEDED_THRESHOLD_BPS',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    get MAX_PLAN_CENTS(): 10_000_000_000_000 {
+      return requireConstantExport<10_000_000_000_000>(
+        exportsRecord,
+        'MAX_PLAN_CENTS',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    get CreditPlanError(): CreditPlanErrorConstructor {
+      return requireConstructorExport<CreditPlanErrorConstructor>(
+        exportsRecord,
+        'CreditPlanError',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+    },
+    evaluateContainmentStatus(input: ContainmentStatusInput): ContainmentStatusResult {
+      const fn = requireFunctionExport<CreditPlansModule['evaluateContainmentStatus']>(
+        exportsRecord,
+        'evaluateContainmentStatus',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+      return fn(input);
+    },
+    evaluateCreditExitPlan(input: CreditExitPlanInput): CreditExitPlanResult {
+      const fn = requireFunctionExport<CreditPlansModule['evaluateCreditExitPlan']>(
+        exportsRecord,
+        'evaluateCreditExitPlan',
+        relativePath,
+        SPEC_07_REFERENCE,
+      );
+      return fn(input);
+    },
+  };
+}
+
 // ============================================================================
 // Shared Assertion Helpers
 // ============================================================================
@@ -958,4 +1273,32 @@ export function expectStatementImportError(
   expect(importError.message.trim().length).toBeGreaterThan(0);
 
   return importError;
+}
+
+export function expectCreditPlanError(
+  fn: () => unknown,
+  expectedCode: CreditPlanErrorCode,
+  CreditPlanErrorCtor: CreditPlanErrorConstructor,
+): CreditPlanErrorInstance {
+  let didThrow = false;
+  let caught: unknown;
+
+  try {
+    fn();
+  } catch (err: unknown) {
+    didThrow = true;
+    caught = err;
+  }
+
+  expect(didThrow).toBe(true);
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught).toBeInstanceOf(CreditPlanErrorCtor);
+
+  const planError = caught as CreditPlanErrorInstance;
+  expect(planError.name).toBe('CreditPlanError');
+  expect(planError.code).toBe(expectedCode);
+  expect(typeof planError.message).toBe('string');
+  expect(planError.message.trim().length).toBeGreaterThan(0);
+
+  return planError;
 }

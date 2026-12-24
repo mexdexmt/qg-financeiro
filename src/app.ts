@@ -20,11 +20,13 @@ import { createAuthRouter } from './routes/auth';
 import { createBucketsRouter } from './routes/buckets';
 import { createCardsRouter } from './routes/cards';
 import { createControlRouter } from './routes/control';
+import { createFamiliesRouter } from './routes/families';
 import { createForecastRouter } from './routes/forecast';
 import { createGoalsRouter } from './routes/goals';
 import { createHealthRouter, type DatabaseHealthCheck } from './routes/health';
 import { createImportsRouter } from './routes/imports';
 import { createMeRouter } from './routes/me';
+import { createNotesRouter } from './routes/notes';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
 
@@ -150,7 +152,49 @@ export function createApp(options: CreateAppOptions = {}): Express {
     preAuthIpRateLimiter,
     requireAuth,
     apiRateLimiter,
-    createControlRouter(),
+    createControlRouter({ ledgerMetadataRepo: repositories.phase3a.ledgerMetadata }),
+  );
+  // Shared invite create/accept rate limiters across /workspaces and /families (QG-SEC-036)
+  const sharedInviteCreateLimiter = createRateLimitMiddleware([
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.inviteCreate),
+      keyFn: (req) => `invite:create:user:${req.auth?.userId ?? 'anonymous'}`,
+    },
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.inviteCreate),
+      keyFn: (req) => `invite:create:ip:${extractClientIp(req)}`,
+    },
+  ]);
+  const sharedInviteAcceptLimiter = createRateLimitMiddleware([
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.inviteAccept),
+      keyFn: (req) => `invite:accept:user:${req.auth?.userId ?? 'anonymous'}`,
+    },
+    {
+      limiter: new SlidingWindowRateLimiter(rateLimits.inviteAccept),
+      keyFn: (req) => `invite:accept:ip:${extractClientIp(req)}`,
+    },
+  ]);
+
+  app.use(
+    '/api/v1/families',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createFamiliesRouter({
+      familyRepo: repositories.family,
+      familyWizardRepo: repositories.phase3a.families,
+      rateLimits,
+      inviteCreateLimiter: sharedInviteCreateLimiter,
+      inviteAcceptLimiter: sharedInviteAcceptLimiter,
+    }),
+  );
+  app.use(
+    '/api/v1/notes',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createNotesRouter({ notesRepo: repositories.phase3a.notes }),
   );
 
   app.use(
@@ -162,6 +206,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       workspacesRepo: repositories.workspaces,
       familyRepo: repositories.family,
       rateLimits,
+      inviteCreateLimiter: sharedInviteCreateLimiter,
+      inviteAcceptLimiter: sharedInviteAcceptLimiter,
     }),
   );
   app.use(
@@ -183,7 +229,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
     preAuthIpRateLimiter,
     requireAuth,
     apiRateLimiter,
-    createCardsRouter({ cardsRepo: repositories.cards }),
+    createCardsRouter({
+      cardsRepo: repositories.cards,
+      phase3bRepo: repositories.phase3b,
+    }),
   );
   app.use(
     '/api/v1/forecast',

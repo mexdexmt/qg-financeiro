@@ -83,7 +83,7 @@ function sampleBars(series: readonly YearlyYieldPoint[], maxBars = 12): YearlyYi
 
 function sliderBackground(value: number, min: number, max: number): string {
   const pct = Math.max(0, Math.min(100, ((value - min) / Math.max(1, max - min)) * 100));
-  return `linear-gradient(to right, #FF5500 0%, #FF5500 ${pct}%, #E2E8F0 ${pct}%, #E2E8F0 100%)`;
+  return `linear-gradient(to right, var(--accent-primary) 0%, var(--accent-primary) ${pct}%, var(--border-subtle) ${pct}%, var(--border-subtle) 100%)`;
 }
 
 export function YieldSimulatorCard({
@@ -388,7 +388,7 @@ export function YieldSimulatorCard({
                       x={cx}
                       y={141}
                       textAnchor="middle"
-                      fill="#64748B"
+                      fill="var(--text-secondary)"
                       fontSize={9.5}
                       fontWeight={500}
                     >

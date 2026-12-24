@@ -2,11 +2,18 @@ import type {
   AccountSubtype,
   AccountType,
   BucketCategory,
+  CardSkin,
+  ContainmentAlertStatus,
+  ExitPlanStatus,
   GoalProjectionStatus,
   HomeModuleId,
   InstallmentItemStatus,
   InstallmentPlanStatus,
   InviteStatus,
+  MonthlyInvoiceAggregateStatus,
+  NoteHorizon,
+  NoteScope,
+  NoteSourceType,
   StatementStatus,
   Visibility,
   WorkspaceRole,
@@ -62,6 +69,8 @@ export interface TranslationDictionary {
     ledgerShort: string;
     buckets: string;
     bucketsShort: string;
+    notes: string;
+    notesShort: string;
   };
   enums: {
     visibility: Record<Visibility, string>;
@@ -77,6 +86,332 @@ export interface TranslationDictionary {
     inviteStatus: Record<InviteStatus, string>;
     goalStatusActive: string;
     goalStatusPaused: string;
+    noteScope: Record<NoteScope, string>;
+    noteSourceType: Record<NoteSourceType, string>;
+    noteHorizon: Record<NoteHorizon, string>;
+    noteHorizonShort: Record<NoteHorizon, string>;
+    cardSkin: Record<CardSkin, string>;
+    invoiceStatus: Record<MonthlyInvoiceAggregateStatus, string>;
+    containmentStatus: Record<ContainmentAlertStatus, string>;
+    exitPlanStatus: Record<ExitPlanStatus, string>;
+  };
+  cardsPhase3b: {
+    // Deck & Appearance
+    prevCardAria: string;
+    nextCardAria: string;
+    deckRegionAria: string;
+    cardOfTotal: (index: number, total: number) => string;
+    swipeOrArrowHint: string;
+    customizeTitle: string;
+    skinPickerLabel: string;
+    lastFourLabel: string;
+    lastFourPlaceholder: string;
+    saveAppearanceCta: string;
+    savingAppearanceCta: string;
+    appearanceSavedToast: string;
+    errLastFourInvalid: string;
+    // Horizontal Invoices Carousel
+    invoicesTitle: string;
+    invoicesSubtitle: string;
+    scopeAllCards: string;
+    scopeSelectedCard: string;
+    loadingInvoices: string;
+    openInvoiceDetailCta: string;
+    emptyInvoiceLabel: string;
+    duePrefix: (dateText: string) => string;
+    // Horizontal Parcelas & Recurring strips
+    parcelasStripHint: string;
+    expandScheduleCta: string;
+    hideScheduleCta: string;
+    recurringStripTitle: string;
+    recurringStripSubtitle: string;
+    noRecurringStrip: string;
+    // InvoiceDetailModal
+    invoiceModalTitle: (monthLabel: string) => string;
+    invoiceModalSubtitle: (cardCount: number, itemCount: number) => string;
+    invoiceSummaryTotal: string;
+    invoiceSummaryPaid: string;
+    invoiceSummaryRemaining: string;
+    perCardBreakdownTitle: string;
+    itemizedChargesTitle: string;
+    noItemsInInvoice: string;
+    payCardInvoiceCta: string;
+    earliestDueLabel: (dateText: string) => string;
+    // Containment Plan
+    containmentTitle: string;
+    containmentSubtitle: string;
+    configureContainmentCta: string;
+    editContainmentCta: string;
+    containmentEmptyBody: string;
+    globalCeilingLabel: string;
+    perCardCeilingsTitle: string;
+    uncappedPlaceholder: string;
+    saveContainmentCta: string;
+    savingContainmentCta: string;
+    containmentSavedToast: string;
+    errGlobalCeilingPositive: string;
+    remainingHeadroomLabel: string;
+    exceededByLabel: string;
+    uncappedBadge: string;
+    // Credit Exit Plan
+    exitPlanTitle: string;
+    exitPlanSubtitle: string;
+    configureExitCta: string;
+    editExitCta: string;
+    exitEmptyBody: string;
+    monthlyCapLabel: string;
+    monthlyCapHelper: string;
+    targetMonthsLabel: string;
+    startMonthLabel: string;
+    saveExitPlanCta: string;
+    savingExitPlanCta: string;
+    exitPlanSavedToast: string;
+    errTargetMonthsRange: string;
+    projectedZeroLabel: string;
+    committedHorizonLabel: string;
+    compromisedMonthsLabel: string;
+    totalExcessLabel: string;
+    glidepathChartAria: string;
+    legendTargetCap: string;
+    legendCommittedOk: string;
+    legendCommittedOver: string;
+    didacticCompromisedAlert: (
+      monthsCount: number,
+      firstMonth: string,
+      excessFormatted: string,
+    ) => string;
+    didacticBeyondHorizonNote: (amountFormatted: string) => string;
+    didacticOnTrackAlert: string;
+    didacticDebtFreeAlert: string;
+    // Synced Card Notes
+    cardNotesTitle: (cardName: string, count: number) => string;
+    cardNotesSubtitle: string;
+    cardNoteTitlePlaceholder: string;
+    cardNoteContentPlaceholder: string;
+    addCardNoteCta: string;
+    addingCardNoteCta: string;
+    noCardNotes: string;
+  };
+  confirmDelete: {
+    defaultCancel: string;
+    defaultDelete: string;
+    defaultDeleting: string;
+    goalTitle: string;
+    goalImpact: string;
+    recurringTitle: string;
+    recurringImpact: string;
+    removeMemberTitle: string;
+    removeMemberImpact: string;
+    leaveFamilyTitle: string;
+    leaveFamilyImpact: string;
+    revokeInviteTitle: string;
+    revokeInviteImpact: string;
+    noteTitle: string;
+    noteImpact: string;
+    planTitle: string;
+    planImpact: string;
+  };
+  familyWizard: {
+    // ProfileDrawer clean family section
+    personalGroupTitle: string;
+    familyGroupTitle: string;
+    noFamilyTitle: string;
+    noFamilyBody: string;
+    createFamilyPrimaryCta: string;
+    joinFamilySecondaryCta: string;
+    leaveFamilyCta: string;
+    leftFamilyToast: string;
+    // Wizard modal
+    modalTitle: string;
+    modalSubtitle: string;
+    step1Title: string;
+    step2Title: string;
+    step3Title: string;
+    step4Title: string;
+    // Step 1
+    step1Intro: string;
+    familyNameLabel: string;
+    familyNamePlaceholder: string;
+    currencyLabel: string;
+    creatorRoleBadge: string;
+    initialInvitesTitle: string;
+    initialInvitesHint: string;
+    addInviteCta: string;
+    removeInviteAria: string;
+    membersCanEditPlansLabel: string;
+    membersCanEditPlansHint: string;
+    // Step 2
+    step2Intro: string;
+    shareAccountsLabel: string;
+    shareAccountsHint: string;
+    shareGoalsLabel: string;
+    shareGoalsHint: string;
+    shareNotesLabel: string;
+    shareNotesHint: string;
+    shareCardsLabel: string;
+    shareCardsHint: string;
+    // Step 3
+    step3Intro: string;
+    createSharedAccountsLabel: string;
+    createSharedAccountsHint: string;
+    bucketPresetTitle: string;
+    preset5020228Title: string;
+    preset5020228Desc: string;
+    presetCustomTitle: string;
+    presetCustomDesc: string;
+    presetNoneTitle: string;
+    presetNoneDesc: string;
+    customBucketsTotalLabel: (totalFormatted: string) => string;
+    addCustomBucketCta: string;
+    customBucketNamePlaceholder: string;
+    includeInitialGoalLabel: string;
+    goalNameLabel: string;
+    goalNamePlaceholder: string;
+    goalTargetLabel: string;
+    goalMonthlyLabel: string;
+    goalDateLabel: string;
+    includeInitialPlanLabel: string;
+    planHorizonLabel: string;
+    planTitleLabel: string;
+    planTitlePlaceholder: string;
+    planContentLabel: string;
+    planContentPlaceholder: string;
+    // Step 4
+    step4Intro: string;
+    reviewIdentity: string;
+    reviewSharing: string;
+    reviewStarter: string;
+    reviewInvitesCount: (count: number) => string;
+    reviewEnabled: string;
+    reviewPrivateOnly: string;
+    backCta: string;
+    nextCta: string;
+    confirmCreateCta: string;
+    creatingCta: string;
+    // Success screen
+    createdTitle: string;
+    createdSubtitle: (name: string) => string;
+    summaryAccounts: (count: number) => string;
+    summaryBuckets: (count: number) => string;
+    summaryGoals: (count: number) => string;
+    summaryPlans: (count: number) => string;
+    oneTimeTokensTitle: string;
+    oneTimeTokensNotice: string;
+    enterFamilyCta: string;
+    // Validation
+    errFamilyName: string;
+    errDuplicateInviteEmail: string;
+    errInvalidInviteEmail: string;
+    errCustomBucketsSum: string;
+    errCustomBucketName: string;
+    errGoalFields: string;
+    errPlanFields: string;
+  };
+  ledgerInteractive: {
+    dropzonesTitle: string;
+    dropzonesHint: string;
+    dropHereHint: string;
+    dragToCategoryAria: (description: string) => string;
+    categoryUpdatedToast: (categoryLabel: string) => string;
+    categoryRevertToast: string;
+    quickCategoryAria: (description: string) => string;
+    uncategorizedOption: string;
+    directionInflow: string;
+    directionOutflow: string;
+    directionTransfer: string;
+    notesCountBadge: (count: number) => string;
+    openDetailsAria: (description: string) => string;
+    // TransactionDetailDrawer
+    drawerTitle: string;
+    closeDrawerAria: string;
+    originLabel: string;
+    destinationLabel: string;
+    entriesBreakdownTitle: string;
+    metadataSectionTitle: string;
+    editDescriptionLabel: string;
+    editCategoryLabel: string;
+    editCounterpartyLabel: string;
+    editCounterpartyPlaceholder: string;
+    editDateLabel: string;
+    saveMetadataCta: string;
+    savingMetadataCta: string;
+    metadataSavedToast: string;
+    immutabilityNote: string;
+    createReversalShortcutCta: string;
+    notesSectionTitle: (count: number) => string;
+    notesSyncHint: string;
+    newNoteTitleLabel: string;
+    newNoteTitlePlaceholder: string;
+    newNoteContentLabel: string;
+    newNoteContentPlaceholder: string;
+    addNoteCta: string;
+    addingNoteCta: string;
+    noTransactionNotes: string;
+    errNoteTitleRequired: string;
+    errNoteContentRequired: string;
+    editNoteCta: string;
+    deleteNoteAria: (title: string) => string;
+  };
+  notesPlans: {
+    title: string;
+    subtitle: string;
+    newFreeNoteCta: string;
+    scopeBoth: string;
+    scopePersonal: string;
+    scopeFamily: string;
+    scopeSwitcherAria: string;
+    // Upper block: 1 / 5 / 10 year plans
+    plansSectionTitle: string;
+    plansSectionSubtitle: string;
+    horizon1yTitle: string;
+    horizon1yBadge: string;
+    horizon5yTitle: string;
+    horizon5yBadge: string;
+    horizon10yTitle: string;
+    horizon10yBadge: string;
+    newDirectiveCta: string;
+    emptyHorizonHint: string;
+    // Lower block: Faceted Notes Center
+    notesCenterTitle: string;
+    notesCenterSubtitle: (total: number) => string;
+    searchPlaceholder: string;
+    searchAria: string;
+    mobileFiltersCta: (activeCount: number) => string;
+    filtersDrawerTitle: string;
+    clearFiltersCta: string;
+    facetScope: string;
+    facetSource: string;
+    facetHorizon: string;
+    facetAccount: string;
+    facetYear: string;
+    facetMonth: string;
+    facetCategory: string;
+    noFacetOptions: string;
+    loadingNotes: string;
+    emptyNotesTitle: string;
+    emptyNotesFilteredBody: string;
+    emptyNotesInitialBody: string;
+    authorPrefix: (name: string) => string;
+    // Note / Plan Editor Modal
+    createNoteModalTitle: string;
+    editNoteModalTitle: string;
+    createPlanModalTitle: string;
+    editPlanModalTitle: string;
+    noteScopeLabel: string;
+    noteHorizonLabel: string;
+    noteTitleLabel: string;
+    noteTitlePlaceholder: string;
+    noteContentLabel: string;
+    noteContentPlaceholder: string;
+    noteDateLabel: string;
+    noteCategoryLabel: string;
+    noteAccountLabel: string;
+    noAccountOption: string;
+    saveNoteCta: string;
+    savingNoteCta: string;
+    errTitleRequired: string;
+    errContentRequired: string;
+    errNoFamilyWorkspace: string;
   };
   auth: {
     subtitle: string;
@@ -542,6 +877,10 @@ export interface TranslationDictionary {
     journalSubtitle: (total: number) => string;
     allAccountsOption: string;
     filterAccountAria: string;
+    filterDirectionAria: string;
+    allDirections: string;
+    inflowsOnly: string;
+    outflowsOnly: string;
     fromDateAria: string;
     toDateAria: string;
     loadingTransactions: string;
@@ -809,9 +1148,102 @@ export interface TranslationDictionary {
     MALFORMED_STATEMENT: string;
     INVALID_AMOUNT: string;
     INVALID_DATE: string;
+    SELF_INVITE_FORBIDDEN: string;
+    TRANSACTION_NOT_FOUND: string;
+    CARD_NOT_FOUND: string;
+    NOTE_NOT_FOUND: string;
+    INVALID_NOTE_SCOPE: string;
+    INVALID_NOTE_HORIZON: string;
+    INVALID_HORIZON: string;
+    PLAN_EDITING_RESTRICTED: string;
+    ACCOUNT_VISIBILITY_LOCKED: string;
+    DUPLICATE_POCKET_NAME: string;
+    POCKET_NOT_FOUND: string;
     rateLimitWithWait: (seconds: number) => string;
     rateLimitGeneric: string;
     validationPrefix: (summary: string) => string;
     unexpected: string;
+  };
+  theme: {
+    switchToDarkAria: string;
+    switchToLightAria: string;
+    switchToDarkTitle: string;
+    switchToLightTitle: string;
+    lightLabel: string;
+    darkLabel: string;
+    syncError: string;
+  };
+  deckPhase3c: {
+    wheelHintDesktop: string;
+  };
+  notesPhase3c: {
+    formatLabel: string;
+    formatSticky: string;
+    formatDocument: string;
+    modeWrite: string;
+    modePreview: string;
+    toolbarHeading: string;
+    toolbarBullet: string;
+    toolbarChecklist: string;
+    charsCounter: (current: number, max: number) => string;
+    lastUpdatedAt: (formatted: string) => string;
+    autoSaving: string;
+    autoSaved: string;
+    unsavedChanges: string;
+    readOnlyBadge: string;
+    openInEditorCta: string;
+    closePreviewAria: string;
+    previewTitleBadge: string;
+    previewEmptyDocument: string;
+    previewChargingHint: string;
+    previewDesktopTip: string;
+    previewMobileTip: string;
+    stickyContentPlaceholder: string;
+    documentContentPlaceholder: string;
+    clickToOpenAria: (title: string) => string;
+    checklistProgress: (done: number, total: number) => string;
+    errContentTooLong: (max: number) => string;
+  };
+  accountEdit: {
+    editCta: string;
+    editAria: (name: string) => string;
+    overlayTitle: string;
+    overlaySubtitle: string;
+    unsavedDraftBadge: string;
+    exitEditingCta: string;
+    saveChangesCta: string;
+    savingChangesCta: string;
+    desktopDismissHint: string;
+    mobileDismissHint: string;
+    accountDetailsTitle: string;
+    accountBalanceReadonlyLabel: string;
+    ledgerImmutableHint: string;
+    visibilityLockedHint: string;
+    pocketsPreviewTitle: string;
+    pocketsCountBadge: (count: number, max: number) => string;
+    noPocketsPreviewHint: string;
+    totalAllocatedLabel: string;
+    unallocatedLabel: string;
+    targetPrefix: string;
+    pocketsEditorTitle: string;
+    addPocketCta: string;
+    maxPocketsReached: (max: number) => string;
+    pocketNameLabel: string;
+    pocketNamePlaceholder: string;
+    pocketAllocatedLabel: string;
+    pocketTargetLabel: string;
+    pocketTargetHelper: string;
+    pocketNoteLabel: string;
+    pocketNotePlaceholder: string;
+    movePocketUpAria: (n: number) => string;
+    movePocketDownAria: (n: number) => string;
+    removePocketAria: (name: string) => string;
+    errAccountNameRequired: string;
+    errPocketNameRequired: string;
+    errDuplicatePocketName: string;
+    errMaxPockets: (max: number) => string;
+    savedToast: string;
+    pocketsCardSummary: (count: number) => string;
+    noPocketsYetCard: string;
   };
 }

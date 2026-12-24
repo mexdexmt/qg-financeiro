@@ -14,6 +14,7 @@ const MAX_SINGLE_ENTRY_CENTS = 10_000_000_000_000;
 const IDEMPOTENCY_KEY_REGEX = /^[!-~]{1,128}$/;
 
 const visibilitySchema = z.enum(['PRIVATE', 'SHARED']);
+const ledgerDirectionSchema = z.enum(['inflow', 'outflow', 'transfer']);
 
 const ledgerEntryInputSchema = z
   .object({
@@ -57,6 +58,7 @@ const listTransactionsQuerySchema = z
     from_date: boundedEffectiveDateSchema.optional(),
     to_date: boundedEffectiveDateSchema.optional(),
     visibility: visibilitySchema.optional(),
+    direction: ledgerDirectionSchema.optional(),
     limit: nonNegativeIntString
       .refine((v) => v >= 1 && v <= 100, 'limit must be between 1 and 100')
       .optional(),
@@ -80,7 +82,7 @@ const listTransactionsQuerySchema = z
   });
 
 function serializeTransaction(tx: LedgerTransactionRecord): Record<string, unknown> {
-  return {
+  const base: Record<string, unknown> = {
     id: tx.id,
     workspace_id: tx.workspaceId,
     owner_user_id: tx.ownerUserId,
@@ -98,6 +100,17 @@ function serializeTransaction(tx: LedgerTransactionRecord): Record<string, unkno
       memo: entry.memo,
     })),
   };
+
+  if (tx.direction !== undefined) {
+    base['custom_description'] = tx.customDescription ?? null;
+    base['category'] = tx.category ?? null;
+    base['counterparty'] = tx.counterparty ?? null;
+    base['custom_date'] = tx.customDate ?? null;
+    base['notes_count'] = tx.notesCount ?? 0;
+    base['direction'] = tx.direction;
+  }
+
+  return base;
 }
 
 export interface TransactionsRouterOptions {
@@ -124,6 +137,7 @@ export function createTransactionsRouter(options: TransactionsRouterOptions): Ro
         fromDate: query.from_date,
         toDate: query.to_date,
         visibility: query.visibility,
+        direction: query.direction,
         limit: query.limit ?? 20,
         offset: query.offset ?? 0,
       });

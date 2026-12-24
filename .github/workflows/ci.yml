@@ -13,9 +13,9 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -32,14 +32,16 @@ jobs:
           test ! -f dist/repositories/in-memory-m3-repository.js
           test ! -f dist/repositories/in-memory-m4-repository.js
           test ! -f dist/repositories/in-memory-m5-repository.js
+          test ! -f dist/repositories/in-memory-m6-repository.js
+          test ! -f dist/repositories/in-memory-m7-repository.js
       - run: npm test
 
   frontend-verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -67,9 +69,9 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

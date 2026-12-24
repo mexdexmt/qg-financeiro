@@ -110,8 +110,12 @@ describePg('PostgreSQL 16 Real Integration Suite — Wave 2 Profile, Preferences
       .set('Authorization', `Bearer ${initialToken}`)
       .expect(200);
     expect(
-      (meDefaultRes.body as { preferences: { locale: string; hide_values: boolean } }).preferences,
-    ).toEqual(expect.objectContaining({ locale: 'pt-BR', hide_values: false }));
+      (
+        meDefaultRes.body as {
+          preferences: { locale: string; hide_values: boolean; theme: string };
+        }
+      ).preferences,
+    ).toEqual(expect.objectContaining({ locale: 'pt-BR', hide_values: false, theme: 'light' }));
 
     const preWritePrefsCount = await pool.query<{ cnt: number }>(
       'SELECT COUNT(*)::int AS cnt FROM public.user_preferences WHERE user_id = $1',

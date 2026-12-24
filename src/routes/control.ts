@@ -11,7 +11,13 @@ import {
 } from '../domain/simulator';
 import { asyncHandler } from '../http/async-handler';
 import { HttpError } from '../http/errors';
-import { parseWithSchema } from '../http/validation';
+import { boundedEffectiveDateSchema, parseWithSchema, uuidSchema } from '../http/validation';
+import { extractClientIp } from '../middleware/rate-limit';
+import { hashClientIp } from '../repositories/m4-types';
+import {
+  sanitizeMetadataString,
+  type LedgerMetadataRepository,
+} from '../repositories/m6-types';
 
 const simulatorBodySchema = z
   .object({
@@ -44,8 +50,56 @@ const simulatorBodySchema = z
   })
   .strict();
 
-export function createControlRouter(): Router {
+const transactionIdParamSchema = z.object({
+  transactionId: uuidSchema,
+});
+
+const ledgerMetadataBodySchema = z
+  .object({
+    description: z.string().trim().min(1).max(200).nullable().optional(),
+    category: z.string().trim().min(1).max(64).nullable().optional(),
+    counterparty: z.string().trim().min(1).max(120).nullable().optional(),
+    effective_date: boundedEffectiveDateSchema.nullable().optional(),
+  })
+  .strict()
+  .refine(
+    (payload) =>
+      payload.description !== undefined ||
+      payload.category !== undefined ||
+      payload.counterparty !== undefined ||
+      payload.effective_date !== undefined,
+    {
+      message:
+        'At least one of description, category, counterparty, or effective_date must be provided',
+    },
+  );
+
+function sanitizeNullableMetadataField(
+  raw: string | null | undefined,
+  maxLength: number,
+  fieldName: string,
+): string | null | undefined {
+  if (raw === undefined || raw === null) {
+    return raw;
+  }
+  const sanitized = sanitizeMetadataString(raw, maxLength);
+  if (sanitized.length === 0) {
+    throw new HttpError(
+      400,
+      'VALIDATION_ERROR',
+      `${fieldName} must contain valid non-formula characters`,
+    );
+  }
+  return sanitized;
+}
+
+export interface ControlRouterOptions {
+  readonly ledgerMetadataRepo?: LedgerMetadataRepository;
+}
+
+export function createControlRouter(options: ControlRouterOptions = {}): Router {
   const router = Router();
+  const { ledgerMetadataRepo } = options;
 
   router.post(
     '/simulator',
@@ -88,6 +142,53 @@ export function createControlRouter(): Router {
       });
     }),
   );
+
+  if (ledgerMetadataRepo !== undefined) {
+    router.patch(
+      '/ledger/:transactionId/metadata',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const { transactionId } = parseWithSchema(transactionIdParamSchema, req.params);
+        const payload = parseWithSchema(ledgerMetadataBodySchema, req.body);
+
+        const customDescription = sanitizeNullableMetadataField(
+          payload.description,
+          200,
+          'description',
+        );
+        const category = sanitizeNullableMetadataField(payload.category, 64, 'category');
+        const counterparty = sanitizeNullableMetadataField(
+          payload.counterparty,
+          120,
+          'counterparty',
+        );
+
+        const updated = await ledgerMetadataRepo.upsertMetadata({
+          transactionId,
+          userId: req.auth.userId,
+          customDescription,
+          category,
+          counterparty,
+          customDate: payload.effective_date,
+          ipHash: hashClientIp(extractClientIp(req)),
+        });
+
+        res.status(200).json({
+          transaction_id: updated.transactionId,
+          workspace_id: updated.workspaceId,
+          custom_description: updated.customDescription,
+          category: updated.category,
+          counterparty: updated.counterparty,
+          custom_date: updated.customDate,
+          updated_by_user_id: updated.updatedByUserId,
+          updated_at: updated.updatedAt,
+        });
+      }),
+    );
+  }
 
   return router;
 }

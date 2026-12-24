@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../http/async-handler';
 import { HttpError } from '../http/errors';
@@ -77,33 +77,39 @@ export interface WorkspacesRouterOptions {
   readonly workspacesRepo: WorkspaceRepository;
   readonly familyRepo: FamilyRepository;
   readonly rateLimits: RateLimitSettings;
+  readonly inviteCreateLimiter?: RequestHandler;
+  readonly inviteAcceptLimiter?: RequestHandler;
 }
 
 export function createWorkspacesRouter(options: WorkspacesRouterOptions): Router {
   const router = Router();
   const { workspacesRepo, familyRepo, rateLimits } = options;
 
-  const inviteCreateLimiter = createRateLimitMiddleware([
-    {
-      limiter: new SlidingWindowRateLimiter(rateLimits.inviteCreate),
-      keyFn: (req) => `workspaces:invite:create:user:${req.auth?.userId ?? 'anonymous'}`,
-    },
-    {
-      limiter: new SlidingWindowRateLimiter(rateLimits.inviteCreate),
-      keyFn: (req) => `workspaces:invite:create:ip:${extractClientIp(req)}`,
-    },
-  ]);
+  const inviteCreateLimiter =
+    options.inviteCreateLimiter ??
+    createRateLimitMiddleware([
+      {
+        limiter: new SlidingWindowRateLimiter(rateLimits.inviteCreate),
+        keyFn: (req) => `workspaces:invite:create:user:${req.auth?.userId ?? 'anonymous'}`,
+      },
+      {
+        limiter: new SlidingWindowRateLimiter(rateLimits.inviteCreate),
+        keyFn: (req) => `workspaces:invite:create:ip:${extractClientIp(req)}`,
+      },
+    ]);
 
-  const inviteAcceptLimiter = createRateLimitMiddleware([
-    {
-      limiter: new SlidingWindowRateLimiter(rateLimits.inviteAccept),
-      keyFn: (req) => `workspaces:invite:accept:user:${req.auth?.userId ?? 'anonymous'}`,
-    },
-    {
-      limiter: new SlidingWindowRateLimiter(rateLimits.inviteAccept),
-      keyFn: (req) => `workspaces:invite:accept:ip:${extractClientIp(req)}`,
-    },
-  ]);
+  const inviteAcceptLimiter =
+    options.inviteAcceptLimiter ??
+    createRateLimitMiddleware([
+      {
+        limiter: new SlidingWindowRateLimiter(rateLimits.inviteAccept),
+        keyFn: (req) => `workspaces:invite:accept:user:${req.auth?.userId ?? 'anonymous'}`,
+      },
+      {
+        limiter: new SlidingWindowRateLimiter(rateLimits.inviteAccept),
+        keyFn: (req) => `workspaces:invite:accept:ip:${extractClientIp(req)}`,
+      },
+    ]);
 
   router.get(
     '/me',

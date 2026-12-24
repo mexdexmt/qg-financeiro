@@ -1,16 +1,22 @@
 import crypto from 'node:crypto';
+import { MAX_ACCOUNT_POCKETS } from '../domain/account-pockets';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
+import { deriveTransactionDirection } from '../domain/notes-facets';
 import { HttpError } from '../http/errors';
 import { createInMemoryM2Repositories } from './in-memory-m2-repository';
 import { createInMemoryM3Repositories } from './in-memory-m3-repository';
 import { createInMemoryM4Repositories } from './in-memory-m4-repository';
 import { createInMemoryM5Repositories } from './in-memory-m5-repository';
+import { createInMemoryM6Repositories } from './in-memory-m6-repository';
+import { createInMemoryM7Repositories } from './in-memory-m7-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
   parseSafeBigIntCents,
   type AccountBalanceResult,
+  type AccountPocketRecord,
   type AccountRecord,
+  type AccountSubtype,
   type CreateAccountInput,
   type CreateLedgerTransactionInput,
   type CreateLedgerTransactionResult,
@@ -24,8 +30,10 @@ import {
   type RegisterUserInput,
   type RegisterUserResult,
   type SecurityAuditLogRecord,
+  type UpdateAccountInput,
   type UserAuthState,
   type UserRecord,
+  type Visibility,
   type WorkspaceMembership,
   type WorkspaceRole,
   type WorkspaceSummary,
@@ -56,7 +64,24 @@ interface MutableUser extends UserRecord {
 }
 
 interface MutableAccount extends AccountRecord {
+  name: string;
+  subtype: AccountSubtype;
+  visibility: Visibility;
   isArchived: boolean;
+}
+
+interface MutableAccountPocket {
+  readonly id: string;
+  readonly accountId: string;
+  readonly workspaceId: string;
+  name: string;
+  allocatedCents: number;
+  targetCents: number | null;
+  note: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  readonly createdAt: string;
+  updatedAt: string;
 }
 
 interface StoredTransaction {
@@ -102,9 +127,40 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
   const workspacesById = new Map<string, StoredWorkspace>();
   const membershipsByKey = new Map<string, StoredMembership>();
   const accountsById = new Map<string, MutableAccount>();
+  const pocketsById = new Map<string, MutableAccountPocket>();
   const transactionsById = new Map<string, StoredTransaction>();
   const transactionIdByIdempotency = new Map<string, string>();
   const reversedTargetIds = new Set<string>();
+
+  function listActivePocketsForAccount(accountId: string): AccountPocketRecord[] {
+    const active: AccountPocketRecord[] = [];
+    for (const p of pocketsById.values()) {
+      if (p.accountId === accountId && p.isActive) {
+        active.push({
+          id: p.id,
+          accountId: p.accountId,
+          workspaceId: p.workspaceId,
+          name: p.name,
+          allocatedCents: p.allocatedCents,
+          targetCents: p.targetCents,
+          note: p.note,
+          sortOrder: p.sortOrder,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        });
+      }
+    }
+    active.sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) {
+        return a.sortOrder - b.sortOrder;
+      }
+      if (a.createdAt !== b.createdAt) {
+        return a.createdAt.localeCompare(b.createdAt);
+      }
+      return a.id.localeCompare(b.id);
+    });
+    return active;
+  }
 
   const membershipKey = (workspaceId: string, userId: string): string =>
     `${workspaceId}:${userId}`;
@@ -154,6 +210,27 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     getActiveMembershipSync,
     appendAuditLog: m4.appendAuditLog,
   });
+  const m6 = createInMemoryM6Repositories({
+    usersById,
+    workspacesById,
+    membershipsByKey,
+    accountsById,
+    transactionsById,
+    getActiveMembershipSync,
+    getCardVisibility: m2.getCardVisibility,
+    buckets: m3.buckets,
+    goals: m3.goals,
+    insertPendingInvite: m5.insertPendingInvite,
+    revokeAllPendingInvitesForWorkspace: m5.revokeAllPendingInvitesForWorkspace,
+    appendAuditLog: m4.appendAuditLog,
+  });
+
+  const m7 = createInMemoryM7Repositories({
+    workspacesById,
+    getActiveMembershipSync,
+    m2: m2.internalState,
+    appendAuditLog: m4.appendAuditLog,
+  });
 
   return {
     cards: m2.cards,
@@ -163,6 +240,8 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     profile: m4.profile,
     family: m5.family,
     imports: m5.imports,
+    phase3a: m6.phase3a,
+    phase3b: m7,
     setCardArchived: m2.setCardArchived,
     getSecurityAuditLogs: m4.getSecurityAuditLogs,
     setInviteExpiresAt: m5.setInviteExpiresAt,
@@ -410,10 +489,11 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
           visibility: input.visibility,
           isArchived: false,
           createdAt: new Date().toISOString(),
+          pockets: [],
         };
 
         accountsById.set(record.id, record);
-        return { ...record };
+        return { ...record, pockets: [] };
       },
 
       async listVisibleAccounts(input: ListVisibleAccountsInput): Promise<AccountRecord[]> {
@@ -439,7 +519,7 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
           if (input.visibility !== undefined && acct.visibility !== input.visibility) {
             continue;
           }
-          results.push({ ...acct });
+          results.push({ ...acct, pockets: listActivePocketsForAccount(acct.id) });
         }
 
         results.sort((a, b) => {
@@ -449,6 +529,197 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
         });
 
         return results;
+      },
+
+      async updateAccount(input: UpdateAccountInput): Promise<AccountRecord> {
+        const acct = accountsById.get(input.accountId);
+        if (acct === undefined) {
+          throw new HttpError(404, 'ACCOUNT_NOT_FOUND', 'Account not found');
+        }
+
+        const membership = getActiveMembershipSync(acct.workspaceId, input.userId);
+        if (
+          membership === null ||
+          (acct.visibility === 'PRIVATE' && acct.ownerUserId !== input.userId)
+        ) {
+          throw new HttpError(404, 'ACCOUNT_NOT_FOUND', 'Account not found');
+        }
+
+        if (membership.role === 'VIEWER') {
+          throw new HttpError(
+            403,
+            'INSUFFICIENT_ROLE',
+            'VIEWER members cannot update accounts',
+          );
+        }
+
+        if (acct.isArchived) {
+          throw new HttpError(422, 'ARCHIVED_ACCOUNT', 'Cannot update an archived account');
+        }
+
+        // Validate pockets BEFORE mutating anything for atomic rollback parity
+        if (input.pockets !== undefined) {
+          if (input.pockets.length > MAX_ACCOUNT_POCKETS) {
+            throw new HttpError(
+              400,
+              'VALIDATION_ERROR',
+              `Account cannot have more than ${MAX_ACCOUNT_POCKETS} active pockets`,
+            );
+          }
+
+          const seenIds = new Set<string>();
+          const seenNames = new Set<string>();
+          for (const pocket of input.pockets) {
+            if (pocket.id !== undefined) {
+              if (seenIds.has(pocket.id)) {
+                throw new HttpError(
+                  400,
+                  'VALIDATION_ERROR',
+                  `Duplicate pocket id "${pocket.id}" in request`,
+                );
+              }
+              seenIds.add(pocket.id);
+
+              const existingPocket = pocketsById.get(pocket.id);
+              if (
+                existingPocket === undefined ||
+                existingPocket.accountId !== acct.id ||
+                existingPocket.workspaceId !== acct.workspaceId
+              ) {
+                throw new HttpError(404, 'POCKET_NOT_FOUND', 'Account pocket not found');
+              }
+            }
+
+            const normalizedName = pocket.name.trim().toLowerCase();
+            if (seenNames.has(normalizedName)) {
+              throw new HttpError(
+                422,
+                'DUPLICATE_POCKET_NAME',
+                `Duplicate active pocket name "${pocket.name.trim()}"`,
+              );
+            }
+            seenNames.add(normalizedName);
+          }
+        }
+
+        const nextName = input.name ?? acct.name;
+        const nextSubtype = input.subtype ?? acct.subtype;
+        const nextVisibility = input.visibility ?? acct.visibility;
+
+        // Visibility mutation guard (BR-806)
+        if (nextVisibility !== acct.visibility) {
+          for (const stored of transactionsById.values()) {
+            if (stored.record.workspaceId !== acct.workspaceId) {
+              continue;
+            }
+            if (stored.record.entries.some((entry) => entry.accountId === acct.id)) {
+              throw new HttpError(
+                422,
+                'ACCOUNT_VISIBILITY_LOCKED',
+                'Cannot change visibility of an account that already has ledger entries',
+              );
+            }
+          }
+
+          if (acct.visibility === 'SHARED' && nextVisibility === 'PRIVATE') {
+            let hasConflictingCard = false;
+            for (const card of m2.internalState.cardsById.values()) {
+              if (
+                card.liabilityAccountId === acct.id &&
+                card.workspaceId === acct.workspaceId &&
+                (card.visibility !== 'PRIVATE' || card.ownerUserId !== acct.ownerUserId)
+              ) {
+                hasConflictingCard = true;
+                break;
+              }
+            }
+
+            if (
+              hasConflictingCard ||
+              m3.hasSharedAccountLinks(acct.id, acct.workspaceId, acct.ownerUserId) ||
+              m6.hasConflictingNoteLinksForAccount(acct.id, acct.workspaceId, acct.ownerUserId)
+            ) {
+              throw new HttpError(
+                422,
+                'VISIBILITY_MISMATCH',
+                'Cannot change account visibility to PRIVATE while linked to shared cards, buckets, goals, or family notes',
+              );
+            }
+          }
+        }
+
+        // Duplicate active account name check in target visibility scope
+        const normalizedNextName = nextName.trim().toLowerCase();
+        for (const other of accountsById.values()) {
+          if (other.id === acct.id || other.workspaceId !== acct.workspaceId || other.isArchived) {
+            continue;
+          }
+          if (other.visibility !== nextVisibility) {
+            continue;
+          }
+          if (nextVisibility === 'PRIVATE' && other.ownerUserId !== acct.ownerUserId) {
+            continue;
+          }
+          if (other.name.trim().toLowerCase() === normalizedNextName) {
+            throw new HttpError(
+              409,
+              'ACCOUNT_NAME_CONFLICT',
+              'An active account with this name already exists in the selected visibility scope',
+            );
+          }
+        }
+
+        // All validations succeeded — apply mutations atomically
+        acct.name = nextName;
+        acct.subtype = nextSubtype;
+        acct.visibility = nextVisibility;
+
+        if (input.pockets !== undefined) {
+          const now = new Date().toISOString();
+
+          // Soft-deactivate all currently active pockets first (zero delete; collision-free swaps)
+          for (const existingPocket of pocketsById.values()) {
+            if (
+              existingPocket.accountId === acct.id &&
+              existingPocket.workspaceId === acct.workspaceId &&
+              existingPocket.isActive
+            ) {
+              existingPocket.isActive = false;
+              existingPocket.updatedAt = now;
+            }
+          }
+
+          for (const pocket of input.pockets) {
+            if (pocket.id !== undefined) {
+              const target = pocketsById.get(pocket.id)!;
+              target.name = pocket.name;
+              target.allocatedCents = pocket.allocatedCents;
+              target.targetCents = pocket.targetCents;
+              target.note = pocket.note;
+              target.sortOrder = pocket.sortOrder;
+              target.isActive = true;
+              target.updatedAt = now;
+            } else {
+              const createdPocket: MutableAccountPocket = {
+                id: crypto.randomUUID(),
+                accountId: acct.id,
+                workspaceId: acct.workspaceId,
+                name: pocket.name,
+                allocatedCents: pocket.allocatedCents,
+                targetCents: pocket.targetCents,
+                note: pocket.note,
+                sortOrder: pocket.sortOrder,
+                isActive: true,
+                createdAt: now,
+                updatedAt: now,
+              };
+              pocketsById.set(createdPocket.id, createdPocket);
+            }
+          }
+        }
+
+        m4.appendAuditLog(input.userId, 'ACCOUNT_UPDATED', input.ipHash);
+        return { ...acct, pockets: listActivePocketsForAccount(acct.id) };
       },
 
       async getAccountBalance(input: {
@@ -731,6 +1002,20 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
           ) {
             continue;
           }
+          if (input.direction !== undefined) {
+            const dirEntries = tx.entries
+              .map((entry) => {
+                const acct = accountsById.get(entry.accountId);
+                if (acct === undefined) {
+                  return null;
+                }
+                return { accountType: acct.type, amountCents: entry.amountCents };
+              })
+              .filter((item): item is NonNullable<typeof item> => item !== null);
+            if (deriveTransactionDirection(dirEntries) !== input.direction) {
+              continue;
+            }
+          }
           matched.push(tx);
         }
 
@@ -745,10 +1030,30 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
         });
 
         const total = matched.length;
-        const page = matched.slice(input.offset, input.offset + input.limit).map((tx) => ({
-          ...tx,
-          entries: [...tx.entries].sort((a, b) => a.id.localeCompare(b.id)),
-        }));
+        const page = matched.slice(input.offset, input.offset + input.limit).map((tx) => {
+          const sortedEntries = [...tx.entries].sort((a, b) => a.id.localeCompare(b.id));
+          const meta = m6.getTransactionMetadata(tx.id);
+          const dirEntries = sortedEntries
+            .map((entry) => {
+              const acct = accountsById.get(entry.accountId);
+              if (acct === undefined) {
+                return null;
+              }
+              return { accountType: acct.type, amountCents: entry.amountCents };
+            })
+            .filter((item): item is NonNullable<typeof item> => item !== null);
+
+          return {
+            ...tx,
+            entries: sortedEntries,
+            customDescription: meta?.customDescription ?? null,
+            category: meta?.category ?? null,
+            counterparty: meta?.counterparty ?? null,
+            customDate: meta?.customDate ?? null,
+            notesCount: m6.countVisibleTransactionNotes(input.workspaceId, tx.id, input.userId),
+            direction: deriveTransactionDirection(dirEntries),
+          };
+        });
 
         return {
           workspaceId: input.workspaceId,

@@ -1,16 +1,21 @@
 import type { Pool, PoolClient } from 'pg';
 import { withTransaction } from '../db/pool';
+import { MAX_ACCOUNT_POCKETS } from '../domain/account-pockets';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
+import { deriveTransactionDirection } from '../domain/notes-facets';
 import { HttpError } from '../http/errors';
 import { createPgM2Repositories } from './pg-m2-repository';
 import { createPgM3Repositories } from './pg-m3-repository';
 import { createPgM4Repositories } from './pg-m4-repository';
 import { createPgM5Repositories } from './pg-m5-repository';
+import { createPgM6Repositories } from './pg-m6-repository';
+import { createPgM7Repositories } from './pg-m7-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
   parseSafeBigIntCents,
   type AccountBalanceResult,
+  type AccountPocketRecord,
   type AccountRecord,
   type AccountSubtype,
   type AccountType,
@@ -25,6 +30,7 @@ import {
   type M1Repositories,
   type RegisterUserInput,
   type RegisterUserResult,
+  type UpdateAccountInput,
   type UserAuthState,
   type UserRecord,
   type Visibility,
@@ -103,7 +109,39 @@ interface RawAccountRow {
   readonly created_at: Date | string;
 }
 
-function mapAccountRow(row: RawAccountRow): AccountRecord {
+interface RawAccountPocketRow {
+  readonly id: string;
+  readonly account_id: string;
+  readonly workspace_id: string;
+  readonly name: string;
+  readonly allocated_cents: string | number;
+  readonly target_cents: string | number | null;
+  readonly note: string | null;
+  readonly sort_order: number;
+  readonly created_at: Date | string;
+  readonly updated_at: Date | string;
+}
+
+function mapAccountPocketRow(row: RawAccountPocketRow): AccountPocketRecord {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    workspaceId: row.workspace_id,
+    name: row.name,
+    allocatedCents: parseSafeBigIntCents(row.allocated_cents, 'allocated_cents'),
+    targetCents:
+      row.target_cents !== null ? parseSafeBigIntCents(row.target_cents, 'target_cents') : null,
+    note: row.note,
+    sortOrder: Number(row.sort_order),
+    createdAt: toIsoTimestamp(row.created_at),
+    updatedAt: toIsoTimestamp(row.updated_at),
+  };
+}
+
+function mapAccountRow(
+  row: RawAccountRow,
+  pockets: readonly AccountPocketRecord[] = [],
+): AccountRecord {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -115,7 +153,38 @@ function mapAccountRow(row: RawAccountRow): AccountRecord {
     visibility: row.visibility,
     isArchived: row.is_archived,
     createdAt: toIsoTimestamp(row.created_at),
+    pockets,
   };
+}
+
+async function fetchActivePocketsForAccounts(
+  queryable: Pick<Pool, 'query'> | Pick<PoolClient, 'query'>,
+  workspaceId: string,
+  accountIds: readonly string[],
+): Promise<Map<string, AccountPocketRecord[]>> {
+  const byAccountId = new Map<string, AccountPocketRecord[]>();
+  if (accountIds.length === 0) {
+    return byAccountId;
+  }
+
+  const res = await queryable.query<RawAccountPocketRow>(
+    `SELECT id, account_id, workspace_id, name, allocated_cents, target_cents,
+            note, sort_order, created_at, updated_at
+       FROM public.account_pockets
+      WHERE workspace_id = $1
+        AND account_id = ANY($2::uuid[])
+        AND is_active = true
+      ORDER BY sort_order ASC, created_at ASC, id ASC`,
+    [workspaceId, accountIds],
+  );
+
+  for (const row of res.rows) {
+    const list = byAccountId.get(row.account_id) ?? [];
+    list.push(mapAccountPocketRow(row));
+    byAccountId.set(row.account_id, list);
+  }
+
+  return byAccountId;
 }
 
 interface RawTransactionHeaderRow {
@@ -257,6 +326,8 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
   const m3 = createPgM3Repositories(resolvePool);
   const m4 = createPgM4Repositories(resolvePool);
   const m5 = createPgM5Repositories(resolvePool);
+  const m6 = createPgM6Repositories(resolvePool);
+  const m7 = createPgM7Repositories(resolvePool);
 
   return {
     cards: m2.cards,
@@ -266,6 +337,8 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
     profile: m4.profile,
     family: m5.family,
     imports: m5.imports,
+    phase3a: m6,
+    phase3b: m7,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(
@@ -558,7 +631,314 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
           params,
         );
 
-        return result.rows.map(mapAccountRow);
+        const accountIds = result.rows.map((row) => row.id);
+        const pocketsByAccountId = await fetchActivePocketsForAccounts(
+          pool,
+          input.workspaceId,
+          accountIds,
+        );
+
+        return result.rows.map((row) => mapAccountRow(row, pocketsByAccountId.get(row.id) ?? []));
+      },
+
+      async updateAccount(input: UpdateAccountInput): Promise<AccountRecord> {
+        if (input.pockets !== undefined) {
+          if (input.pockets.length > MAX_ACCOUNT_POCKETS) {
+            throw new HttpError(
+              400,
+              'VALIDATION_ERROR',
+              `Account cannot have more than ${MAX_ACCOUNT_POCKETS} active pockets`,
+            );
+          }
+
+          const seenIds = new Set<string>();
+          const seenNames = new Set<string>();
+          for (const pocket of input.pockets) {
+            if (pocket.id !== undefined) {
+              if (seenIds.has(pocket.id)) {
+                throw new HttpError(
+                  400,
+                  'VALIDATION_ERROR',
+                  `Duplicate pocket id "${pocket.id}" in request`,
+                );
+              }
+              seenIds.add(pocket.id);
+            }
+            const normalizedName = pocket.name.trim().toLowerCase();
+            if (seenNames.has(normalizedName)) {
+              throw new HttpError(
+                422,
+                'DUPLICATE_POCKET_NAME',
+                `Duplicate active pocket name "${pocket.name.trim()}"`,
+              );
+            }
+            seenNames.add(normalizedName);
+          }
+        }
+
+        try {
+          return await withTransaction(async (client) => {
+            // 1. Lock ONLY mutable public.accounts row (never lock append-only ledger/audit tables)
+            const acctRes = await client.query<
+              RawAccountRow & { readonly member_role: WorkspaceRole | null }
+            >(
+              `SELECT a.id, a.workspace_id, a.owner_user_id, a.name, a.type, a.subtype,
+                      a.currency, a.visibility, a.is_archived, a.created_at,
+                      wm.role AS member_role
+                 FROM public.accounts a
+                 LEFT JOIN public.workspace_members wm
+                   ON wm.workspace_id = a.workspace_id
+                  AND wm.user_id = $2
+                  AND wm.status = 'ACTIVE'
+                WHERE a.id = $1
+                  FOR UPDATE OF a`,
+              [input.accountId, input.userId],
+            );
+
+            const existing = acctRes.rows[0];
+            if (
+              existing === undefined ||
+              existing.member_role === null ||
+              (existing.visibility === 'PRIVATE' && existing.owner_user_id !== input.userId)
+            ) {
+              throw new HttpError(404, 'ACCOUNT_NOT_FOUND', 'Account not found');
+            }
+
+            if (existing.member_role === 'VIEWER') {
+              throw new HttpError(
+                403,
+                'INSUFFICIENT_ROLE',
+                'VIEWER members cannot update accounts',
+              );
+            }
+
+            if (existing.is_archived) {
+              throw new HttpError(422, 'ARCHIVED_ACCOUNT', 'Cannot update an archived account');
+            }
+
+            // 2. Validate supplied pocket IDs belong strictly to (accountId, workspaceId)
+            if (input.pockets !== undefined) {
+              const suppliedIds = input.pockets
+                .map((p) => p.id)
+                .filter((id): id is string => id !== undefined);
+              if (suppliedIds.length > 0) {
+                const existingPocketsRes = await client.query<{ id: string }>(
+                  `SELECT id
+                     FROM public.account_pockets
+                    WHERE account_id = $1
+                      AND workspace_id = $2`,
+                  [existing.id, existing.workspace_id],
+                );
+                const validPocketIds = new Set(existingPocketsRes.rows.map((r) => r.id));
+                for (const suppliedId of suppliedIds) {
+                  if (!validPocketIds.has(suppliedId)) {
+                    throw new HttpError(404, 'POCKET_NOT_FOUND', 'Account pocket not found');
+                  }
+                }
+              }
+            }
+
+            // 3. Visibility mutation guard (BR-806, aligned with 002_m1_security_hardening.sql)
+            const nextVisibility = input.visibility ?? existing.visibility;
+            if (nextVisibility !== existing.visibility) {
+              // Plain SELECT EXISTS on append-only public.ledger_entries (NEVER FOR UPDATE)
+              const entriesRes = await client.query<{ has_entries: boolean }>(
+                `SELECT EXISTS (
+                   SELECT 1
+                     FROM public.ledger_entries
+                    WHERE account_id = $1
+                      AND workspace_id = $2
+                 ) AS has_entries`,
+                [existing.id, existing.workspace_id],
+              );
+              if (entriesRes.rows[0]?.has_entries === true) {
+                throw new HttpError(
+                  422,
+                  'ACCOUNT_VISIBILITY_LOCKED',
+                  'Cannot change visibility of an account that already has ledger entries',
+                );
+              }
+
+              if (existing.visibility === 'SHARED' && nextVisibility === 'PRIVATE') {
+                const linksRes = await client.query<{ has_shared_links: boolean }>(
+                  `SELECT (
+                     EXISTS (
+                       SELECT 1
+                         FROM public.credit_cards cc
+                        WHERE cc.liability_account_id = $1
+                          AND cc.workspace_id = $2
+                          AND (cc.visibility <> 'PRIVATE' OR cc.owner_user_id <> $3)
+                     )
+                     OR EXISTS (
+                       SELECT 1
+                         FROM public.allocation_buckets ab
+                        WHERE ab.linked_account_id = $1
+                          AND ab.workspace_id = $2
+                          AND ab.is_active = true
+                          AND (ab.visibility = 'SHARED' OR ab.owner_user_id <> $3)
+                     )
+                     OR EXISTS (
+                       SELECT 1
+                         FROM public.savings_goals sg
+                        WHERE sg.linked_account_id = $1
+                          AND sg.workspace_id = $2
+                          AND sg.is_active = true
+                          AND (sg.visibility = 'SHARED' OR sg.owner_user_id <> $3)
+                     )
+                     OR EXISTS (
+                       SELECT 1
+                         FROM public.financial_notes fn
+                        WHERE fn.account_id = $1
+                          AND fn.workspace_id = $2
+                          AND fn.is_active = true
+                          AND (fn.scope = 'family' OR fn.author_user_id <> $3)
+                     )
+                   ) AS has_shared_links`,
+                  [existing.id, existing.workspace_id, existing.owner_user_id],
+                );
+                if (linksRes.rows[0]?.has_shared_links === true) {
+                  throw new HttpError(
+                    422,
+                    'VISIBILITY_MISMATCH',
+                    'Cannot change account visibility to PRIVATE while linked to shared cards, buckets, goals, or family notes',
+                  );
+                }
+              }
+            }
+
+            // 4. Update public.accounts metadata
+            const nextName = input.name ?? existing.name;
+            const nextSubtype = input.subtype ?? existing.subtype;
+
+            const updatedAcctRes = await client.query<RawAccountRow>(
+              `UPDATE public.accounts
+                  SET name = $2,
+                      subtype = $3,
+                      visibility = $4,
+                      updated_at = now()
+                WHERE id = $1
+               RETURNING id, workspace_id, owner_user_id, name, type, subtype,
+                         currency, visibility, is_archived, created_at`,
+              [existing.id, nextName, nextSubtype, nextVisibility],
+            );
+            const updatedAcct = updatedAcctRes.rows[0];
+            if (updatedAcct === undefined) {
+              throw new HttpError(500, 'INTERNAL_SERVER_ERROR', 'Failed to update account');
+            }
+
+            // 5. Sync account_pockets atomically (soft-deactivate FIRST -> zero DELETE, collision-free name swaps)
+            if (input.pockets !== undefined) {
+              await client.query(
+                `UPDATE public.account_pockets
+                    SET is_active = false,
+                        updated_at = now()
+                  WHERE account_id = $1
+                    AND workspace_id = $2
+                    AND is_active = true`,
+                [existing.id, existing.workspace_id],
+              );
+
+              for (const pocket of input.pockets) {
+                if (pocket.id !== undefined) {
+                  await client.query(
+                    `UPDATE public.account_pockets
+                        SET name = $3,
+                            allocated_cents = $4,
+                            target_cents = $5,
+                            note = $6,
+                            sort_order = $7,
+                            is_active = true,
+                            updated_at = now()
+                      WHERE id = $1
+                        AND account_id = $2
+                        AND workspace_id = $8`,
+                    [
+                      pocket.id,
+                      existing.id,
+                      pocket.name,
+                      pocket.allocatedCents,
+                      pocket.targetCents,
+                      pocket.note,
+                      pocket.sortOrder,
+                      existing.workspace_id,
+                    ],
+                  );
+                } else {
+                  await client.query(
+                    `INSERT INTO public.account_pockets (
+                       account_id, workspace_id, name, allocated_cents, target_cents,
+                       note, sort_order, is_active
+                     )
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
+                    [
+                      existing.id,
+                      existing.workspace_id,
+                      pocket.name,
+                      pocket.allocatedCents,
+                      pocket.targetCents,
+                      pocket.note,
+                      pocket.sortOrder,
+                    ],
+                  );
+                }
+              }
+            }
+
+            // 6. Append security audit trail entry
+            await client.query(
+              `INSERT INTO public.security_audit_logs (user_id, action, ip_hash)
+               VALUES ($1, 'ACCOUNT_UPDATED', $2)`,
+              [input.userId, input.ipHash],
+            );
+
+            // 7. Return full enriched account DTO with sorted active pockets
+            const pocketsMap = await fetchActivePocketsForAccounts(
+              client,
+              existing.workspace_id,
+              [existing.id],
+            );
+
+            return mapAccountRow(updatedAcct, pocketsMap.get(existing.id) ?? []);
+          }, resolvePool());
+        } catch (err) {
+          if (err instanceof HttpError) {
+            throw err;
+          }
+          const pgErr = asPgError(err);
+          if (
+            pgErr?.code === '23505' &&
+            (pgErr.constraint === 'uq_accounts_workspace_owner_name_active' ||
+              pgErr.constraint === 'uq_accounts_workspace_shared_name_active')
+          ) {
+            throw new HttpError(
+              409,
+              'ACCOUNT_NAME_CONFLICT',
+              'An active account with this name already exists in the selected visibility scope',
+            );
+          }
+          if (
+            pgErr?.code === '23505' &&
+            pgErr.constraint === 'uq_account_pockets_account_name_active'
+          ) {
+            throw new HttpError(
+              422,
+              'DUPLICATE_POCKET_NAME',
+              'Duplicate active pocket name for this account',
+            );
+          }
+          if (pgErr?.code === '23514') {
+            const msg = (pgErr.message ?? '').toLowerCase();
+            if (msg.includes('once ledger entries exist')) {
+              throw new HttpError(
+                422,
+                'ACCOUNT_VISIBILITY_LOCKED',
+                'Cannot change visibility of an account that already has ledger entries',
+              );
+            }
+            throw mapPgCheckViolation(pgErr);
+          }
+          throw err;
+        }
       },
 
       async getAccountBalance(input: {
@@ -1021,6 +1401,51 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
              )`,
           );
         }
+        if (input.direction !== undefined) {
+          params.push(input.direction);
+          clauses.push(
+            `(
+               SELECT
+                 CASE
+                   WHEN COALESCE(BOOL_OR(a.type = 'INCOME'), false)
+                        AND NOT COALESCE(BOOL_OR(a.type = 'EXPENSE'), false) THEN
+                     CASE
+                       WHEN COALESCE(SUM(CASE WHEN a.type = 'INCOME' THEN le.amount_cents ELSE 0 END), 0) < 0
+                         THEN 'inflow'
+                       ELSE 'outflow'
+                     END
+                   WHEN COALESCE(BOOL_OR(a.type = 'EXPENSE'), false)
+                        AND NOT COALESCE(BOOL_OR(a.type = 'INCOME'), false) THEN
+                     CASE
+                       WHEN COALESCE(SUM(CASE WHEN a.type = 'EXPENSE' THEN le.amount_cents ELSE 0 END), 0) > 0
+                         THEN 'outflow'
+                       ELSE 'inflow'
+                     END
+                   WHEN NOT COALESCE(BOOL_OR(a.type = 'INCOME'), false)
+                        AND NOT COALESCE(BOOL_OR(a.type = 'EXPENSE'), false)
+                        AND (
+                          (COALESCE(BOOL_OR(a.type = 'ASSET'), false) AND COALESCE(BOOL_OR(a.type = 'LIABILITY'), false))
+                          OR (
+                            COUNT(*) FILTER (WHERE a.type = 'ASSET') >= 2
+                            AND COALESCE(BOOL_OR(a.type = 'ASSET' AND le.amount_cents > 0), false)
+                            AND COALESCE(BOOL_OR(a.type = 'ASSET' AND le.amount_cents < 0), false)
+                          )
+                        ) THEN 'transfer'
+                   WHEN COALESCE(SUM(CASE WHEN a.type = 'ASSET' THEN le.amount_cents ELSE 0 END), 0) > 0
+                        AND NOT COALESCE(BOOL_OR(a.type = 'ASSET' AND le.amount_cents < 0), false) THEN 'inflow'
+                   WHEN COALESCE(SUM(CASE WHEN a.type = 'ASSET' THEN le.amount_cents ELSE 0 END), 0) < 0
+                        AND NOT COALESCE(BOOL_OR(a.type = 'ASSET' AND le.amount_cents > 0), false) THEN 'outflow'
+                   ELSE 'transfer'
+                 END
+                 FROM public.ledger_entries le
+                 JOIN public.accounts a
+                   ON a.id = le.account_id
+                  AND a.workspace_id = le.workspace_id
+                WHERE le.transaction_id = lt.id
+                  AND le.workspace_id = lt.workspace_id
+             ) = $${params.length}`,
+          );
+        }
 
         const whereSql = clauses.join(' AND ');
 
@@ -1036,12 +1461,26 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
         const limitIdx = params.length + 1;
         const offsetIdx = params.length + 2;
 
-        const txRes = await pool.query<RawTransactionHeaderRow>(
+        const txRes = await pool.query<
+          RawTransactionHeaderRow & {
+            readonly custom_description: string | null;
+            readonly category: string | null;
+            readonly counterparty: string | null;
+            readonly custom_date: string | null;
+          }
+        >(
           `SELECT lt.id, lt.workspace_id, lt.owner_user_id, lt.idempotency_key,
                   lt.request_hash, lt.currency,
                   to_char(lt.effective_date, 'YYYY-MM-DD') AS effective_date,
-                  lt.description, lt.visibility, lt.reversal_of_transaction_id, lt.created_at
+                  lt.description, lt.visibility, lt.reversal_of_transaction_id, lt.created_at,
+                  tm.custom_description,
+                  tm.category,
+                  tm.counterparty,
+                  to_char(tm.custom_date, 'YYYY-MM-DD') AS custom_date
              FROM public.ledger_transactions lt
+             LEFT JOIN public.transaction_metadata tm
+               ON tm.transaction_id = lt.id
+              AND tm.workspace_id = lt.workspace_id
             WHERE ${whereSql}
             ORDER BY lt.effective_date DESC, lt.created_at DESC, lt.id DESC
             LIMIT $${limitIdx}
@@ -1051,32 +1490,79 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
 
         const txIds = txRes.rows.map((row) => row.id);
         const entriesByTxId = new Map<string, LedgerEntryRecord[]>();
+        const directionEntriesByTxId = new Map<
+          string,
+          Array<{ readonly accountType: AccountType; readonly amountCents: number }>
+        >();
+        const notesCountByTxId = new Map<string, number>();
 
         if (txIds.length > 0) {
-          const entriesRes = await pool.query<RawEntryRow>(
-            `SELECT id, transaction_id, account_id, amount_cents, memo
-               FROM public.ledger_entries
-              WHERE workspace_id = $1
-                AND transaction_id = ANY($2::uuid[])
-              ORDER BY id ASC`,
+          const entriesRes = await pool.query<
+            RawEntryRow & { readonly account_type: AccountType }
+          >(
+            `SELECT le.id, le.transaction_id, le.account_id, le.amount_cents, le.memo,
+                    a.type AS account_type
+               FROM public.ledger_entries le
+               JOIN public.accounts a
+                 ON a.id = le.account_id
+                AND a.workspace_id = le.workspace_id
+              WHERE le.workspace_id = $1
+                AND le.transaction_id = ANY($2::uuid[])
+              ORDER BY le.id ASC`,
             [input.workspaceId, txIds],
           );
 
           for (const row of entriesRes.rows) {
+            const amountCents = parseSafeBigIntCents(row.amount_cents, 'amount_cents');
             const list = entriesByTxId.get(row.transaction_id) ?? [];
             list.push({
               id: row.id,
               accountId: row.account_id,
-              amountCents: parseSafeBigIntCents(row.amount_cents, 'amount_cents'),
+              amountCents,
               memo: row.memo,
             });
             entriesByTxId.set(row.transaction_id, list);
+
+            const dirList = directionEntriesByTxId.get(row.transaction_id) ?? [];
+            dirList.push({ accountType: row.account_type, amountCents });
+            directionEntriesByTxId.set(row.transaction_id, dirList);
+          }
+
+          const notesRes = await pool.query<{ source_id: string; cnt: number }>(
+            `SELECT fn.source_id, COUNT(*)::int AS cnt
+               FROM public.financial_notes fn
+               JOIN public.workspaces w ON w.id = fn.workspace_id
+               LEFT JOIN public.family_workspace_settings fws ON fws.workspace_id = fn.workspace_id
+              WHERE fn.workspace_id = $1
+                AND fn.is_active = true
+                AND fn.source_type = 'transaction'
+                AND fn.source_id = ANY($2::uuid[])
+                AND (
+                  (fn.scope = 'personal' AND fn.author_user_id = $3)
+                  OR (
+                    fn.scope = 'family'
+                    AND w.type = 'FAMILY'
+                    AND (COALESCE(fws.share_notes, true) = true OR fn.author_user_id = $3)
+                  )
+                )
+              GROUP BY fn.source_id`,
+            [input.workspaceId, txIds, input.userId],
+          );
+
+          for (const row of notesRes.rows) {
+            notesCountByTxId.set(row.source_id, Number(row.cnt));
           }
         }
 
-        const transactions = txRes.rows.map((row) =>
-          mapTransactionHeader(row, entriesByTxId.get(row.id) ?? []),
-        );
+        const transactions = txRes.rows.map((row) => ({
+          ...mapTransactionHeader(row, entriesByTxId.get(row.id) ?? []),
+          customDescription: row.custom_description,
+          category: row.category,
+          counterparty: row.counterparty,
+          customDate: row.custom_date,
+          notesCount: notesCountByTxId.get(row.id) ?? 0,
+          direction: deriveTransactionDirection(directionEntriesByTxId.get(row.id) ?? []),
+        }));
 
         return {
           workspaceId: input.workspaceId,

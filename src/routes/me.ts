@@ -10,6 +10,7 @@ import {
   serializeHomeModulesJson,
   sortHomeModules,
   USER_LOCALES,
+  USER_THEMES,
   type HomeModulePreference,
   type ProfileRepository,
 } from '../repositories/m4-types';
@@ -88,15 +89,17 @@ const updatePreferencesBodySchema = z
     locale: z.enum(USER_LOCALES).optional(),
     hide_values: z.boolean().optional(),
     home_modules: homeModulesArraySchema.optional(),
+    theme: z.enum(USER_THEMES).optional(),
   })
   .strict()
   .refine(
     (payload) =>
       payload.locale !== undefined ||
       payload.hide_values !== undefined ||
-      payload.home_modules !== undefined,
+      payload.home_modules !== undefined ||
+      payload.theme !== undefined,
     {
-      message: 'At least one of locale, hide_values, or home_modules must be provided',
+      message: 'At least one of locale, hide_values, home_modules, or theme must be provided',
     },
   );
 
@@ -135,6 +138,7 @@ export function createMeRouter(options: MeRouterOptions): Router {
           locale: me.preferences.locale,
           hide_values: me.preferences.hideValues,
           home_modules: serializeHomeModulesJson(me.preferences.homeModules),
+          theme: me.preferences.theme,
         },
       });
     }),
@@ -177,6 +181,7 @@ export function createMeRouter(options: MeRouterOptions): Router {
         locale: prefs.locale,
         hide_values: prefs.hideValues,
         home_modules: serializeHomeModulesJson(prefs.homeModules),
+        theme: prefs.theme,
         updated_at: prefs.updatedAt,
       });
     }),
@@ -206,6 +211,7 @@ export function createMeRouter(options: MeRouterOptions): Router {
         locale: payload.locale,
         hideValues: payload.hide_values,
         homeModules: normalizedHomeModules,
+        theme: payload.theme,
         ipHash: hashClientIp(extractClientIp(req)),
       });
 
@@ -213,6 +219,7 @@ export function createMeRouter(options: MeRouterOptions): Router {
         locale: updated.locale,
         hide_values: updated.hideValues,
         home_modules: serializeHomeModulesJson(updated.homeModules),
+        theme: updated.theme,
         updated_at: updated.updatedAt,
       });
     }),

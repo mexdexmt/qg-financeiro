@@ -78,6 +78,11 @@ interface MutableSavingsGoal {
 export interface InMemoryM3Bundle {
   readonly buckets: BucketRepository;
   readonly goals: GoalRepository;
+  readonly hasSharedAccountLinks: (
+    accountId: string,
+    workspaceId: string,
+    accountOwnerUserId: string,
+  ) => boolean;
 }
 
 export function createInMemoryM3Repositories(shared: InMemorySharedState): InMemoryM3Bundle {
@@ -271,6 +276,33 @@ export function createInMemoryM3Repositories(shared: InMemorySharedState): InMem
   }
 
   return {
+    hasSharedAccountLinks(
+      accountId: string,
+      workspaceId: string,
+      accountOwnerUserId: string,
+    ): boolean {
+      for (const bucket of bucketsById.values()) {
+        if (
+          bucket.isActive &&
+          bucket.workspaceId === workspaceId &&
+          bucket.linkedAccountId === accountId &&
+          (bucket.visibility === 'SHARED' || bucket.ownerUserId !== accountOwnerUserId)
+        ) {
+          return true;
+        }
+      }
+      for (const goal of goalsById.values()) {
+        if (
+          goal.isActive &&
+          goal.workspaceId === workspaceId &&
+          goal.linkedAccountId === accountId &&
+          (goal.visibility === 'SHARED' || goal.ownerUserId !== accountOwnerUserId)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    },
     buckets: {
       async getBuckets(input: GetBucketsInput): Promise<AllocationBucketsResult> {
         const membership = shared.getActiveMembershipSync(input.workspaceId, input.userId);

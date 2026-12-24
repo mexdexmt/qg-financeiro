@@ -22,6 +22,7 @@ import type {
   ListGoalsResponse,
 } from '../api/types';
 import { Badge, VisibilityBadge } from '../components/Badge';
+import { CardDeck } from '../components/CardDeck';
 import { MoneyAmount } from '../components/MoneyAmount';
 import type { AppTab } from '../components/TabNav';
 import { YieldSimulatorCard } from '../components/YieldSimulatorCard';
@@ -47,6 +48,7 @@ export function OverviewView({
     Record<string, AccountBalanceResponse>
   >({});
   const [cards, setCards] = useState<CreditCardSummary[]>([]);
+  const [selectedHomeCardId, setSelectedHomeCardId] = useState<string | null>(null);
   const [forecast, setForecast] = useState<CashflowForecastResponse | null>(null);
   const [bucketsData, setBucketsData] = useState<ListBucketsResponse | null>(null);
   const [goalsData, setGoalsData] = useState<ListGoalsResponse | null>(null);
@@ -72,6 +74,11 @@ export function OverviewView({
 
       setAccounts(accountsRes.accounts);
       setCards(cardsRes.cards);
+      setSelectedHomeCardId((prev) =>
+        prev && cardsRes.cards.some((c) => c.id === prev)
+          ? prev
+          : cardsRes.cards[0]?.id ?? null,
+      );
       setForecast(forecastRes);
       setRecentTransactions(txRes.transactions);
       setBucketsData(bucketsRes);
@@ -356,26 +363,24 @@ export function OverviewView({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div>
-                    <span className="text-xs text-[#64748B]">{t.overview.openBills}</span>
-                    <div className="font-display mt-1 text-2xl font-bold text-[#111317]">
-                      <MoneyAmount cents={totalOpenCardBillsCents} currency={currency} />
-                    </div>
-                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          limitUsedPct >= 85 ? 'bg-[#DC2626]' : 'bg-[#FF5500]'
-                        }`}
-                        style={{ width: `${Math.min(100, limitUsedPct)}%` }}
+                  {/* Interactive GPU-Accelerated Stacked Card Deck on Home */}
+                  <CardDeck
+                    cards={cards}
+                    selectedCardId={selectedHomeCardId}
+                    onSelectCard={setSelectedHomeCardId}
+                    compact
+                  />
+
+                  <div className="qg-well space-y-2 rounded-xl px-4 py-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs text-[#64748B]">{t.overview.openBills}</span>
+                      <MoneyAmount
+                        cents={totalOpenCardBillsCents}
+                        currency={currency}
+                        className="font-display text-base font-bold text-[#111317]"
                       />
                     </div>
-                    <p className="font-num mt-1.5 text-[11px] text-[#64748B]">
-                      {t.overview.limitUsed(limitUsedPct)}
-                    </p>
-                  </div>
-
-                  <div className="qg-well rounded-xl px-4 py-3">
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-2 text-xs">
                       <span className="text-[#64748B]">{t.overview.nextBillDue}</span>
                       {nextDueCard?.next_statement_due_date ? (
                         <span className="font-num font-medium text-[#111317]">
@@ -384,7 +389,7 @@ export function OverviewView({
                       ) : null}
                     </div>
                     {nextDueCard ? (
-                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <div className="flex items-baseline justify-between gap-2">
                         <span className="truncate text-xs font-medium text-[#111317]">
                           {nextDueCard.name}
                         </span>
@@ -395,10 +400,13 @@ export function OverviewView({
                         />
                       </div>
                     ) : (
-                      <p className="mt-1 text-xs font-medium text-[#64748B]">
+                      <p className="text-xs font-medium text-[#64748B]">
                         {t.overview.noUnpaidBills}
                       </p>
                     )}
+                    <p className="font-num text-[11px] text-[#64748B]">
+                      {t.overview.limitUsed(limitUsedPct)}
+                    </p>
                   </div>
                 </div>
               )}
@@ -791,7 +799,7 @@ function HeroTrendCurve({
         cy={lastPt.y}
         r={4.5}
         fill={strokeColor}
-        stroke="#FFFFFF"
+        stroke="var(--bg-surface)"
         strokeWidth="2"
       />
     </svg>

@@ -18,6 +18,7 @@ import {
   type UserPasswordRecord,
   type UserPreferencesRecord,
   type UserProfileRecord,
+  type UserTheme,
 } from './m4-types';
 import type { WorkspaceRole, WorkspaceSummary, WorkspaceType } from './types';
 
@@ -27,6 +28,10 @@ function toIsoTimestamp(value: Date | string): string {
 
 function normalizeLocale(raw: string | null | undefined): UserLocale {
   return raw === 'en-US' ? 'en-US' : 'pt-BR';
+}
+
+function normalizeTheme(raw: string | null | undefined): UserTheme {
+  return raw === 'dark' ? 'dark' : 'light';
 }
 
 export function createPgM4Repositories(resolvePool: () => Pool): {
@@ -45,6 +50,7 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
           pref_locale: string | null;
           pref_hide_values: boolean | null;
           pref_home_modules: unknown;
+          pref_theme: string | null;
         }>(
           `SELECT u.id,
                   u.email,
@@ -52,7 +58,8 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
                   u.created_at,
                   up.locale AS pref_locale,
                   up.hide_values AS pref_hide_values,
-                  up.home_modules AS pref_home_modules
+                  up.home_modules AS pref_home_modules,
+                  up.theme AS pref_theme
              FROM public.users u
              LEFT JOIN public.user_preferences up
                ON up.user_id = u.id
@@ -99,11 +106,13 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
               locale: normalizeLocale(row.pref_locale),
               hideValues: row.pref_hide_values === true,
               homeModules: hydrateHomeModulesJson(row.pref_home_modules),
+              theme: normalizeTheme(row.pref_theme),
             }
           : {
               locale: 'pt-BR' as const,
               hideValues: false,
               homeModules: cloneDefaultHomeModules(),
+              theme: 'light' as const,
             };
 
         return {
@@ -176,9 +185,10 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
           locale: string;
           hide_values: boolean;
           home_modules: unknown;
+          theme: string;
           updated_at: Date | string;
         }>(
-          `SELECT locale, hide_values, home_modules, updated_at
+          `SELECT locale, hide_values, home_modules, theme, updated_at
              FROM public.user_preferences
             WHERE user_id = $1`,
           [userId],
@@ -193,6 +203,7 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
           locale: normalizeLocale(row.locale),
           hideValues: row.hide_values === true,
           homeModules: hydrateHomeModulesJson(row.home_modules),
+          theme: normalizeTheme(row.theme),
           updatedAt: toIsoTimestamp(row.updated_at),
         };
       },
@@ -201,47 +212,56 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
         const hasLocale = input.locale !== undefined;
         const hasHideValues = input.hideValues !== undefined;
         const hasHomeModules = input.homeModules !== undefined;
+        const hasTheme = input.theme !== undefined;
 
         const insertLocale: UserLocale = input.locale ?? 'pt-BR';
         const insertHideValues = input.hideValues ?? false;
         const insertHomeModulesJson = JSON.stringify(
           serializeHomeModulesJson(input.homeModules ?? cloneDefaultHomeModules()),
         );
+        const insertTheme: UserTheme = input.theme ?? 'light';
 
         return withTransaction(async (client) => {
           const upsertRes = await client.query<{
             locale: string;
             hide_values: boolean;
             home_modules: unknown;
+            theme: string;
             updated_at: Date | string;
           }>(
             `INSERT INTO public.user_preferences (
-               user_id, locale, hide_values, home_modules, updated_at
+               user_id, locale, hide_values, home_modules, theme, updated_at
              )
-             VALUES ($1, $2, $3, $4::jsonb, now())
+             VALUES ($1, $2, $3, $4::jsonb, $5, now())
              ON CONFLICT (user_id) DO UPDATE
                SET locale = CASE
-                              WHEN $5 THEN EXCLUDED.locale
+                              WHEN $6 THEN EXCLUDED.locale
                               ELSE public.user_preferences.locale
                             END,
                    hide_values = CASE
-                                   WHEN $6 THEN EXCLUDED.hide_values
+                                   WHEN $7 THEN EXCLUDED.hide_values
                                    ELSE public.user_preferences.hide_values
                                  END,
                    home_modules = CASE
-                                    WHEN $7 THEN EXCLUDED.home_modules
+                                    WHEN $8 THEN EXCLUDED.home_modules
                                     ELSE public.user_preferences.home_modules
                                   END,
+                   theme = CASE
+                             WHEN $9 THEN EXCLUDED.theme
+                             ELSE public.user_preferences.theme
+                           END,
                    updated_at = now()
-             RETURNING locale, hide_values, home_modules, updated_at`,
+             RETURNING locale, hide_values, home_modules, theme, updated_at`,
             [
               input.userId,
               insertLocale,
               insertHideValues,
               insertHomeModulesJson,
+              insertTheme,
               hasLocale,
               hasHideValues,
               hasHomeModules,
+              hasTheme,
             ],
           );
 
@@ -260,6 +280,7 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
             locale: normalizeLocale(row.locale),
             hideValues: row.hide_values === true,
             homeModules: hydrateHomeModulesJson(row.home_modules),
+            theme: normalizeTheme(row.theme),
             updatedAt: toIsoTimestamp(row.updated_at),
           };
         }, resolvePool());

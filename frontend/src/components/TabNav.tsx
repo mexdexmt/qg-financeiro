@@ -1,8 +1,15 @@
-import { BookOpenCheck, CreditCard, LayoutDashboard, PieChart, TrendingUp } from 'lucide-react';
+import {
+  BookOpenCheck,
+  CreditCard,
+  LayoutDashboard,
+  NotebookPen,
+  PieChart,
+  TrendingUp,
+} from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 
-export type AppTab = 'overview' | 'cards' | 'forecast' | 'ledger' | 'buckets';
+export type AppTab = 'overview' | 'cards' | 'forecast' | 'ledger' | 'buckets' | 'notes';
 
 export interface NavTabDefinition {
   id: AppTab;
@@ -15,6 +22,7 @@ export const NAV_TABS: readonly NavTabDefinition[] = [
   { id: 'forecast', icon: TrendingUp },
   { id: 'ledger', icon: BookOpenCheck },
   { id: 'buckets', icon: PieChart },
+  { id: 'notes', icon: NotebookPen },
 ];
 
 export function TabNav({
@@ -38,6 +46,8 @@ export function TabNav({
         return t.navigation.ledgerShort;
       case 'buckets':
         return t.navigation.bucketsShort;
+      case 'notes':
+        return t.navigation.notesShort;
     }
   };
 

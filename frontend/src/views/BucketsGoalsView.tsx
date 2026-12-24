@@ -29,6 +29,7 @@ import {
   GoalProjectionBadge,
   VisibilityBadge,
 } from '../components/Badge';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { MoneyAmount } from '../components/MoneyAmount';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -68,8 +69,9 @@ export function BucketsGoalsView() {
   const [showSplitModal, setShowSplitModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoalItem | null>(null);
-  const [confirmDeleteGoalId, setConfirmDeleteGoalId] = useState<string | null>(null);
-  const [deletingGoalId, setDeletingGoalId] = useState<string | null>(null);
+  const [deleteGoalTarget, setDeleteGoalTarget] = useState<SavingsGoalItem | null>(null);
+  const [deletingGoal, setDeletingGoal] = useState(false);
+  const [deleteGoalError, setDeleteGoalError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!activeWorkspace) {
@@ -118,17 +120,20 @@ export function BucketsGoalsView() {
     return map;
   }, [bucketsData]);
 
-  const handleConfirmDeleteGoal = async (goalId: string) => {
-    setErrorMsg(null);
-    setDeletingGoalId(goalId);
+  const handleConfirmDeleteGoal = async () => {
+    if (!deleteGoalTarget) {
+      return;
+    }
+    setDeleteGoalError(null);
+    setDeletingGoal(true);
     try {
-      await api.deleteGoal(goalId);
-      setConfirmDeleteGoalId(null);
+      await api.deleteGoal(deleteGoalTarget.id);
+      setDeleteGoalTarget(null);
       await loadData();
     } catch (err) {
-      setErrorMsg(formatApiError(err));
+      setDeleteGoalError(formatApiError(err));
     } finally {
-      setDeletingGoalId(null);
+      setDeletingGoal(false);
     }
   };
 
@@ -536,7 +541,6 @@ export function BucketsGoalsView() {
               const linkedBucketName = goal.allocation_bucket_id
                 ? bucketNameById.get(goal.allocation_bucket_id)
                 : null;
-              const isConfirmingDelete = confirmDeleteGoalId === goal.id;
 
               const barColor =
                 goal.projection_status === 'COMPLETED'
@@ -595,9 +599,10 @@ export function BucketsGoalsView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              setConfirmDeleteGoalId(isConfirmingDelete ? null : goal.id)
-                            }
+                            onClick={() => {
+                              setDeleteGoalError(null);
+                              setDeleteGoalTarget(goal);
+                            }}
                             aria-label={t.goals.archiveAria(goal.name)}
                             className="rounded-lg p-1.5 text-[#64748B] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                           >
@@ -683,55 +688,28 @@ export function BucketsGoalsView() {
                     </div>
                   </div>
 
-                  {/* Footer: Target Date or Archive Confirmation */}
+                  {/* Footer: Target Date */}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3 text-[11px]">
-                    {isConfirmingDelete ? (
-                      <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-red-200 bg-[#FEF2F2] px-3 py-2 text-xs text-[#DC2626]">
-                        <span className="font-medium">{t.goals.archivePrompt}</span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteGoalId(null)}
-                            className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#475569] hover:bg-[#F9FAFC]"
-                          >
-                            {t.common.cancel}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={deletingGoalId === goal.id}
-                            onClick={() => void handleConfirmDeleteGoal(goal.id)}
-                            className="rounded-lg bg-[#DC2626] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                          >
-                            {deletingGoalId === goal.id
-                              ? t.goals.archivingCta
-                              : t.goals.confirmArchiveCta}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="inline-flex items-center gap-1.5 text-[#64748B]">
-                          <CalendarClock className="h-3.5 w-3.5 text-[#94A3B8]" />
-                          {goal.target_date ? (
-                            <>
-                              {t.goals.targetDatePrefix}{' '}
-                              <span className="font-num font-medium text-[#111317]">
-                                {formatDate(goal.target_date)}
-                              </span>
-                            </>
-                          ) : (
-                            t.goals.noTargetDate
-                          )}
-                        </span>
-                        {goal.months_to_completion !== null ? (
-                          <span className="font-num text-[#64748B]">
-                            {goal.months_to_completion === 0
-                              ? t.goals.goalAchieved
-                              : t.goals.monthsToTarget(goal.months_to_completion)}
+                    <span className="inline-flex items-center gap-1.5 text-[#64748B]">
+                      <CalendarClock className="h-3.5 w-3.5 text-[#94A3B8]" />
+                      {goal.target_date ? (
+                        <>
+                          {t.goals.targetDatePrefix}{' '}
+                          <span className="font-num font-medium text-[#111317]">
+                            {formatDate(goal.target_date)}
                           </span>
-                        ) : null}
-                      </>
-                    )}
+                        </>
+                      ) : (
+                        t.goals.noTargetDate
+                      )}
+                    </span>
+                    {goal.months_to_completion !== null ? (
+                      <span className="font-num text-[#64748B]">
+                        {goal.months_to_completion === 0
+                          ? t.goals.goalAchieved
+                          : t.goals.monthsToTarget(goal.months_to_completion)}
+                      </span>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -783,6 +761,32 @@ export function BucketsGoalsView() {
         buckets={buckets}
         bucketsCurrency={bucketsCurrency}
         onSaved={() => void loadData()}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteGoalTarget)}
+        onClose={() => {
+          setDeleteGoalTarget(null);
+          setDeleteGoalError(null);
+        }}
+        onConfirm={handleConfirmDeleteGoal}
+        title={t.confirmDelete.goalTitle}
+        itemSummary={
+          deleteGoalTarget ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">{deleteGoalTarget.name}</span>
+              <MoneyAmount
+                cents={deleteGoalTarget.target_cents}
+                currency={deleteGoalTarget.currency}
+                className="shrink-0 text-[#64748B]"
+              />
+            </div>
+          ) : null
+        }
+        impactWarning={t.confirmDelete.goalImpact}
+        errorMessage={deleteGoalError}
+        confirmBusyLabel={t.goals.archivingCta}
+        isBusy={deletingGoal}
       />
     </div>
   );

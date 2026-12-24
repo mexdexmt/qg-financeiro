@@ -122,6 +122,14 @@ export function createInMemoryM5Repositories(state: InMemoryM5SharedState): {
   readonly family: FamilyRepository;
   readonly imports: ImportRepository;
   readonly setInviteExpiresAt: (inviteId: string, isoTimestamp: string) => void;
+  readonly insertPendingInvite: (input: {
+    readonly workspaceId: string;
+    readonly invitedByUserId: string;
+    readonly inviteeEmail: string;
+    readonly role: InviteRole;
+    readonly expiresInHours: number;
+  }) => CreateWorkspaceInviteResult;
+  readonly revokeAllPendingInvitesForWorkspace: (workspaceId: string) => void;
 } {
   const invitesById = new Map<string, StoredInvite>();
   const inviteIdByTokenHash = new Map<string, string>();
@@ -164,6 +172,53 @@ export function createInMemoryM5Repositories(state: InMemoryM5SharedState): {
         throw new Error(`Invite ${inviteId} not found in memory repository`);
       }
       inv.expiresAt = isoTimestamp;
+    },
+
+    insertPendingInvite(input: {
+      readonly workspaceId: string;
+      readonly invitedByUserId: string;
+      readonly inviteeEmail: string;
+      readonly role: InviteRole;
+      readonly expiresInHours: number;
+    }): CreateWorkspaceInviteResult {
+      const normalizedEmail = input.inviteeEmail.trim().toLowerCase();
+      const rawToken = generateInviteToken();
+      const tokenHash = hashInviteToken(rawToken);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const expiresAt = new Date(nowMs + input.expiresInHours * 3_600_000).toISOString();
+
+      const stored: StoredInvite = {
+        id: crypto.randomUUID(),
+        workspaceId: input.workspaceId,
+        invitedByUserId: input.invitedByUserId,
+        inviteeEmail: normalizedEmail,
+        role: input.role,
+        tokenHash,
+        status: 'PENDING',
+        expiresAt,
+        acceptedByUserId: null,
+        acceptedAt: null,
+        revokedAt: null,
+        createdAt: nowIso,
+      };
+      invitesById.set(stored.id, stored);
+      inviteIdByTokenHash.set(tokenHash, stored.id);
+
+      return {
+        invite: toInviteRecord(stored),
+        inviteToken: rawToken,
+      };
+    },
+
+    revokeAllPendingInvitesForWorkspace(workspaceId: string): void {
+      const nowIso = new Date().toISOString();
+      for (const inv of invitesById.values()) {
+        if (inv.workspaceId === workspaceId && inv.status === 'PENDING') {
+          inv.status = 'REVOKED';
+          inv.revokedAt = nowIso;
+        }
+      }
     },
 
     family: {

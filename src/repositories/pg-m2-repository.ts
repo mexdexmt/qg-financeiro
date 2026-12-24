@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { withTransaction } from '../db/pool';
 import { generateInstallmentSchedule, resolveBillingCycle } from '../domain/billing-cycle';
+import type { CardSkin } from '../domain/credit-plans';
 import {
   computeCashflowForecast,
   ForecastError,
@@ -137,6 +138,8 @@ interface RawCardRow {
   readonly liability_account_id: string;
   readonly name: string;
   readonly last_four: string | null;
+  readonly skin: CardSkin;
+  readonly monthly_ceiling_cents: string | number | null;
   readonly currency: string;
   readonly credit_limit_cents: string | number;
   readonly closing_day: number;
@@ -511,10 +514,12 @@ export function createPgM2Repositories(resolvePool: () => Pool): {
             const cardRes = await client.query<RawCardRow>(
               `INSERT INTO public.credit_cards (
                  workspace_id, owner_user_id, liability_account_id, name, last_four,
+                 skin, monthly_ceiling_cents,
                  currency, credit_limit_cents, closing_day, due_day, visibility
                )
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                RETURNING id, workspace_id, owner_user_id, liability_account_id, name, last_four,
+                         skin, monthly_ceiling_cents,
                          currency, credit_limit_cents, closing_day, due_day, visibility,
                          is_archived, created_at`,
               [
@@ -523,6 +528,8 @@ export function createPgM2Repositories(resolvePool: () => Pool): {
                 liabilityAccountId,
                 input.name,
                 input.lastFour,
+                input.skin ?? 'black',
+                input.monthlyCeilingCents ?? null,
                 input.currency,
                 input.creditLimitCents,
                 input.closingDay,
@@ -557,6 +564,11 @@ export function createPgM2Repositories(resolvePool: () => Pool): {
               liabilityAccountId: row.liability_account_id,
               name: row.name,
               lastFour: row.last_four === null ? null : row.last_four.trim(),
+              skin: row.skin,
+              monthlyCeilingCents:
+                row.monthly_ceiling_cents === null
+                  ? null
+                  : parseSafeBigIntCents(row.monthly_ceiling_cents, 'monthly_ceiling_cents'),
               currency: row.currency.trim(),
               creditLimitCents,
               closingDay: Number(row.closing_day),
@@ -617,7 +629,8 @@ export function createPgM2Repositories(resolvePool: () => Pool): {
           }
         >(
           `SELECT cc.id, cc.workspace_id, cc.owner_user_id, cc.liability_account_id,
-                  cc.name, cc.last_four, cc.currency, cc.credit_limit_cents,
+                  cc.name, cc.last_four, cc.skin, cc.monthly_ceiling_cents,
+                  cc.currency, cc.credit_limit_cents,
                   cc.closing_day, cc.due_day, cc.visibility, cc.is_archived, cc.created_at,
                   COALESCE(bal.signed_balance_cents, 0)::bigint AS signed_balance_cents,
                   nxt.statement_month AS next_statement_month,
@@ -690,6 +703,11 @@ export function createPgM2Repositories(resolvePool: () => Pool): {
             liabilityAccountId: row.liability_account_id,
             name: row.name,
             lastFour: row.last_four === null ? null : row.last_four.trim(),
+            skin: row.skin,
+            monthlyCeilingCents:
+              row.monthly_ceiling_cents === null
+                ? null
+                : parseSafeBigIntCents(row.monthly_ceiling_cents, 'monthly_ceiling_cents'),
             currency: row.currency.trim(),
             creditLimitCents,
             closingDay: Number(row.closing_day),

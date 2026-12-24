@@ -1,5 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import {
+  CARD_SKINS,
+  MAX_EXIT_PLAN_MONTHS,
+  MAX_PLAN_CENTS,
+  MIN_EXIT_PLAN_MONTHS,
+} from '../domain/credit-plans';
 import { MAX_INSTALLMENT_COUNT } from '../domain/money';
 import { asyncHandler } from '../http/async-handler';
 import { HttpError } from '../http/errors';
@@ -9,6 +15,7 @@ import {
   parseWithSchema,
   uuidSchema,
 } from '../http/validation';
+import { extractClientIp } from '../middleware/rate-limit';
 import {
   computeCardPurchaseRequestHash,
   computeStatementPaymentRequestHash,
@@ -18,6 +25,13 @@ import {
   type CreditCardRecord,
   type StatementPaymentRecord,
 } from '../repositories/m2-types';
+import { hashClientIp } from '../repositories/m4-types';
+import {
+  currentUtcYearMonth,
+  type ContainmentPlanResponse,
+  type CreditExitPlanResponse,
+  type Phase3bRepositories,
+} from '../repositories/m7-types';
 
 const MAX_AMOUNT_CENTS = 10_000_000_000_000;
 const IDEMPOTENCY_KEY_REGEX = /^[!-~]{1,128}$/;
@@ -30,6 +44,18 @@ const positiveCentsSchema = z
   .refine((v) => Number.isSafeInteger(v), 'Expected safe integer cents')
   .refine((v) => v >= 1 && v <= MAX_AMOUNT_CENTS, `Amount must be between 1 and ${MAX_AMOUNT_CENTS} cents`);
 
+const cardSkinSchema = z.enum(CARD_SKINS);
+const currencySchema = z
+  .string()
+  .regex(/^[A-Z]{3}$/, 'Currency must be an ISO-4217 3-letter uppercase code');
+const nonNegativePlanCentsSchema = z
+  .number()
+  .refine((v) => Number.isSafeInteger(v), 'Expected safe integer cents')
+  .refine(
+    (v) => v >= 0 && v <= MAX_PLAN_CENTS,
+    `Amount must be between 0 and ${MAX_PLAN_CENTS} cents`,
+  );
+
 const createCardBodySchema = z
   .object({
     workspace_id: uuidSchema,
@@ -40,10 +66,9 @@ const createCardBodySchema = z
       .nullable()
       .optional()
       .default(null),
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/, 'Currency must be an ISO-4217 3-letter uppercase code')
-      .default('BRL'),
+    skin: cardSkinSchema.optional().default('black'),
+    monthly_ceiling_cents: positiveCentsSchema.nullable().optional().default(null),
+    currency: currencySchema.default('BRL'),
     credit_limit_cents: positiveCentsSchema,
     closing_day: z
       .number()
@@ -145,6 +170,94 @@ const listInstallmentsQuerySchema = z
   })
   .strict();
 
+const updateCardAppearanceBodySchema = z
+  .object({
+    skin: cardSkinSchema.optional(),
+    last_four: z
+      .string()
+      .regex(/^\d{4}$/, 'last_four must be exactly 4 digits')
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .refine((payload) => payload.skin !== undefined || payload.last_four !== undefined, {
+    message: 'At least one of skin or last_four must be provided',
+  });
+
+const listInvoicesQuerySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    card_id: uuidSchema.optional(),
+    month: boundedYearMonthSchema.optional(),
+    from_month: boundedYearMonthSchema.optional(),
+    months: z
+      .string()
+      .regex(/^\d+$/, 'months must be an integer between 1 and 12')
+      .transform((v) => Number(v))
+      .refine((v) => Number.isSafeInteger(v) && v >= 1 && v <= 12, 'months must be between 1 and 12')
+      .optional(),
+    currency: currencySchema.optional(),
+  })
+  .strict();
+
+const getContainmentPlanQuerySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    month: boundedYearMonthSchema.optional(),
+    visibility: visibilitySchema.optional(),
+    currency: currencySchema.optional(),
+  })
+  .strict();
+
+const putContainmentPlanBodySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    visibility: visibilitySchema.optional(),
+    currency: currencySchema.optional(),
+    month: boundedYearMonthSchema.optional(),
+    global_monthly_ceiling_cents: positiveCentsSchema,
+    card_ceilings: z
+      .array(
+        z
+          .object({
+            card_id: uuidSchema,
+            monthly_ceiling_cents: positiveCentsSchema.nullable(),
+          })
+          .strict(),
+      )
+      .max(50)
+      .optional()
+      .default([]),
+  })
+  .strict();
+
+const getExitPlanQuerySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    visibility: visibilitySchema.optional(),
+    currency: currencySchema.optional(),
+  })
+  .strict();
+
+const putExitPlanBodySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    visibility: visibilitySchema.optional(),
+    currency: currencySchema.optional(),
+    monthly_credit_cap_cents: nonNegativePlanCentsSchema,
+    target_months: z
+      .number()
+      .refine(
+        (v) =>
+          Number.isSafeInteger(v) &&
+          v >= MIN_EXIT_PLAN_MONTHS &&
+          v <= MAX_EXIT_PLAN_MONTHS,
+        `target_months must be an integer in ${MIN_EXIT_PLAN_MONTHS}..${MAX_EXIT_PLAN_MONTHS}`,
+      ),
+    start_month: boundedYearMonthSchema,
+  })
+  .strict();
+
 function requireIdempotencyKeyHeader(rawKey: string | undefined): string {
   if (rawKey === undefined || !IDEMPOTENCY_KEY_REGEX.test(rawKey)) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'Valid Idempotency-Key header is required', [
@@ -169,6 +282,8 @@ function serializeCard(card: CreditCardRecord): Record<string, unknown> {
     liability_account_id: card.liabilityAccountId,
     name: card.name,
     last_four: card.lastFour,
+    skin: card.skin,
+    monthly_ceiling_cents: card.monthlyCeilingCents,
     currency: card.currency,
     credit_limit_cents: card.creditLimitCents,
     closing_day: card.closingDay,
@@ -178,6 +293,88 @@ function serializeCard(card: CreditCardRecord): Record<string, unknown> {
     used_limit_cents: card.usedLimitCents,
     available_limit_cents: card.availableLimitCents,
     created_at: card.createdAt,
+  };
+}
+
+function serializeContainmentResponse(res: ContainmentPlanResponse): Record<string, unknown> {
+  return {
+    workspace_id: res.workspaceId,
+    currency: res.currency,
+    is_configured: res.isConfigured,
+    plan:
+      res.plan === null
+        ? null
+        : {
+            id: res.plan.id,
+            visibility: res.plan.visibility,
+            global_monthly_ceiling_cents: res.plan.globalMonthlyCeilingCents,
+            updated_at: res.plan.updatedAt,
+          },
+    evaluation:
+      res.evaluation === null
+        ? null
+        : {
+            month: res.evaluation.month,
+            global_monthly_ceiling_cents: res.evaluation.globalMonthlyCeilingCents,
+            total_month_cents: res.evaluation.totalMonthCents,
+            global_utilization_bps: res.evaluation.globalUtilizationBps,
+            remaining_global_cents: res.evaluation.remainingGlobalCents,
+            global_status: res.evaluation.globalStatus,
+            cards: res.evaluation.cards.map((c) => ({
+              card_id: c.cardId,
+              card_name: c.cardName,
+              monthly_ceiling_cents: c.monthlyCeilingCents,
+              month_total_cents: c.monthTotalCents,
+              utilization_bps: c.utilizationBps,
+              remaining_cents: c.remainingCents,
+              status: c.status,
+            })),
+          },
+  };
+}
+
+function serializeExitPlanResponse(res: CreditExitPlanResponse): Record<string, unknown> {
+  return {
+    workspace_id: res.workspaceId,
+    currency: res.currency,
+    is_configured: res.isConfigured,
+    plan:
+      res.plan === null
+        ? null
+        : {
+            id: res.plan.id,
+            visibility: res.plan.visibility,
+            monthly_credit_cap_cents: res.plan.monthlyCreditCapCents,
+            target_months: res.plan.targetMonths,
+            start_month: res.plan.startMonth,
+            updated_at: res.plan.updatedAt,
+          },
+    evaluation:
+      res.evaluation === null
+        ? null
+        : {
+            start_month: res.evaluation.startMonth,
+            target_months: res.evaluation.targetMonths,
+            monthly_credit_cap_cents: res.evaluation.monthlyCreditCapCents,
+            months: res.evaluation.months.map((m) => ({
+              month: m.month,
+              month_index: m.monthIndex,
+              target_cap_cents: m.targetCapCents,
+              committed_cents: m.committedCents,
+              excess_cents: m.excessCents,
+              is_compromised: m.isCompromised,
+            })),
+            summary: {
+              compromised_months_count: res.evaluation.summary.compromisedMonthsCount,
+              first_compromised_month: res.evaluation.summary.firstCompromisedMonth,
+              total_excess_cents: res.evaluation.summary.totalExcessCents,
+              total_committed_horizon_cents: res.evaluation.summary.totalCommittedHorizonCents,
+              beyond_horizon_committed_cents: res.evaluation.summary.beyondHorizonCommittedCents,
+              projected_zero_month: res.evaluation.summary.projectedZeroMonth,
+              within_target_horizon: res.evaluation.summary.withinTargetHorizon,
+              plan_status: res.evaluation.summary.planStatus,
+            },
+          },
   };
 }
 
@@ -248,11 +445,12 @@ function serializeStatementPayment(payment: StatementPaymentRecord): Record<stri
 
 export interface CardsRouterOptions {
   readonly cardsRepo: CardRepository;
+  readonly phase3bRepo?: Phase3bRepositories;
 }
 
 export function createCardsRouter(options: CardsRouterOptions): Router {
   const router = Router();
-  const { cardsRepo } = options;
+  const { cardsRepo, phase3bRepo } = options;
 
   router.post(
     '/',
@@ -268,6 +466,8 @@ export function createCardsRouter(options: CardsRouterOptions): Router {
         ownerUserId: auth.userId,
         name: body.name,
         lastFour: body.last_four,
+        skin: body.skin,
+        monthlyCeilingCents: body.monthly_ceiling_cents,
         currency: body.currency,
         creditLimitCents: body.credit_limit_cents,
         closingDay: body.closing_day,
@@ -303,6 +503,188 @@ export function createCardsRouter(options: CardsRouterOptions): Router {
       });
     }),
   );
+
+  // Phase 3B static routes MUST be registered BEFORE parameterized /:cardId/* routes (INV-706)
+  if (phase3bRepo !== undefined) {
+    router.get(
+      '/invoices',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const query = parseWithSchema(listInvoicesQuerySchema, req.query);
+        const result = await phase3bRepo.listCardInvoices({
+          workspaceId: query.workspace_id,
+          userId: req.auth.userId,
+          cardId: query.card_id,
+          month: query.month,
+          fromMonth: query.from_month,
+          months: query.months,
+          currency: query.currency,
+        });
+
+        res.status(200).json({
+          workspace_id: result.workspaceId,
+          currency: result.currency,
+          card_id: result.cardId,
+          from_month: result.fromMonth,
+          months_count: result.monthsCount,
+          invoices: result.invoices.map((inv) => ({
+            month: inv.month,
+            status: inv.status,
+            total_cents: inv.totalCents,
+            paid_cents: inv.paidCents,
+            remaining_cents: inv.remainingCents,
+            earliest_due_date: inv.earliestDueDate,
+            per_card: inv.perCard.map((c) => ({
+              card_id: c.cardId,
+              card_name: c.cardName,
+              skin: c.skin,
+              last_four: c.lastFour,
+              statement_id: c.statementId,
+              closing_date: c.closingDate,
+              due_date: c.dueDate,
+              status: c.status,
+              total_cents: c.totalCents,
+              paid_cents: c.paidCents,
+              remaining_cents: c.remainingCents,
+            })),
+            installment_items: inv.installmentItems.map((item) => ({
+              id: item.id,
+              card_id: item.cardId,
+              card_name: item.cardName,
+              installment_plan_id: item.installmentPlanId,
+              description: item.description,
+              purchase_date: item.purchaseDate,
+              installment_number: item.installmentNumber,
+              total_installments: item.totalInstallments,
+              amount_cents: item.amountCents,
+              due_date: item.dueDate,
+              status: item.status,
+            })),
+          })),
+        });
+      }),
+    );
+
+    router.get(
+      '/containment-plan',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const query = parseWithSchema(getContainmentPlanQuerySchema, req.query);
+        const result = await phase3bRepo.getContainmentPlan({
+          workspaceId: query.workspace_id,
+          userId: req.auth.userId,
+          month: query.month ?? currentUtcYearMonth(),
+          visibility: query.visibility,
+          currency: query.currency,
+        });
+
+        res.status(200).json(serializeContainmentResponse(result));
+      }),
+    );
+
+    router.put(
+      '/containment-plan',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const body = parseWithSchema(putContainmentPlanBodySchema, req.body);
+        const result = await phase3bRepo.upsertContainmentPlan({
+          workspaceId: body.workspace_id,
+          userId: req.auth.userId,
+          visibility: body.visibility,
+          currency: body.currency,
+          month: body.month ?? currentUtcYearMonth(),
+          globalMonthlyCeilingCents: body.global_monthly_ceiling_cents,
+          cardCeilings: body.card_ceilings.map((c) => ({
+            cardId: c.card_id,
+            monthlyCeilingCents: c.monthly_ceiling_cents,
+          })),
+          ipHash: hashClientIp(extractClientIp(req)),
+        });
+
+        res.status(200).json(serializeContainmentResponse(result));
+      }),
+    );
+
+    router.get(
+      '/credit-exit-plan',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const query = parseWithSchema(getExitPlanQuerySchema, req.query);
+        const result = await phase3bRepo.getCreditExitPlan({
+          workspaceId: query.workspace_id,
+          userId: req.auth.userId,
+          visibility: query.visibility,
+          currency: query.currency,
+        });
+
+        res.status(200).json(serializeExitPlanResponse(result));
+      }),
+    );
+
+    router.put(
+      '/credit-exit-plan',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const body = parseWithSchema(putExitPlanBodySchema, req.body);
+        const result = await phase3bRepo.upsertCreditExitPlan({
+          workspaceId: body.workspace_id,
+          userId: req.auth.userId,
+          visibility: body.visibility,
+          currency: body.currency,
+          monthlyCreditCapCents: body.monthly_credit_cap_cents,
+          targetMonths: body.target_months,
+          startMonth: body.start_month,
+          ipHash: hashClientIp(extractClientIp(req)),
+        });
+
+        res.status(200).json(serializeExitPlanResponse(result));
+      }),
+    );
+
+    router.patch(
+      '/:cardId/appearance',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+
+        const params = parseWithSchema(cardIdParamSchema, req.params);
+        const body = parseWithSchema(updateCardAppearanceBodySchema, req.body);
+
+        const updated = await phase3bRepo.updateCardAppearance({
+          cardId: params.cardId,
+          userId: req.auth.userId,
+          skin: body.skin,
+          lastFour: body.last_four,
+          ipHash: hashClientIp(extractClientIp(req)),
+        });
+
+        res.status(200).json({
+          id: updated.id,
+          workspace_id: updated.workspaceId,
+          skin: updated.skin,
+          last_four: updated.lastFour,
+          monthly_ceiling_cents: updated.monthlyCeilingCents,
+          updated_at: updated.updatedAt,
+        });
+      }),
+    );
+  }
 
   router.post(
     '/:cardId/purchases',

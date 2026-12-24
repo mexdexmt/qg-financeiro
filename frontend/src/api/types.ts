@@ -85,6 +85,27 @@ export interface WorkspacesMeResponse {
   workspaces: Workspace[];
 }
 
+export interface AccountPocket {
+  id: string;
+  account_id: string;
+  name: string;
+  allocated_cents: number;
+  target_cents: number | null;
+  note: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountPocketInput {
+  id?: string;
+  name: string;
+  allocated_cents: number;
+  target_cents?: number | null;
+  note?: string | null;
+  sort_order?: number;
+}
+
 export interface Account {
   id: string;
   workspace_id: string;
@@ -96,6 +117,14 @@ export interface Account {
   visibility: Visibility;
   is_archived: boolean;
   created_at: string;
+  pockets?: AccountPocket[];
+}
+
+export interface UpdateAccountRequest {
+  name?: string;
+  subtype?: AccountSubtype;
+  visibility?: Visibility;
+  pockets?: AccountPocketInput[];
 }
 
 export interface ListAccountsResponse {
@@ -146,6 +175,13 @@ export interface LedgerTransaction {
   reversal_of_transaction_id: string | null;
   created_at: string;
   entries: LedgerEntry[];
+  // Additive Phase 3A metadata & direction enrichment
+  custom_description?: string | null;
+  category?: string | null;
+  counterparty?: string | null;
+  custom_date?: string | null;
+  notes_count?: number;
+  direction?: LedgerDirection;
 }
 
 export interface ListTransactionsResponse {
@@ -181,6 +217,8 @@ export interface CreditCardSummary {
   liability_account_id: string;
   name: string;
   last_four: string | null;
+  skin?: CardSkin;
+  monthly_ceiling_cents?: number | null;
   currency: string;
   credit_limit_cents: number;
   closing_day: number;
@@ -207,6 +245,8 @@ export interface CreateCardAutoAccountRequest {
   workspace_id: string;
   name: string;
   last_four?: string;
+  skin?: CardSkin;
+  monthly_ceiling_cents?: number | null;
   currency: string;
   credit_limit_cents: number;
   closing_day: number;
@@ -219,6 +259,8 @@ export interface CreateCardLinkedAccountRequest {
   workspace_id: string;
   name: string;
   last_four?: string;
+  skin?: CardSkin;
+  monthly_ceiling_cents?: number | null;
   currency: string;
   credit_limit_cents: number;
   closing_day: number;
@@ -238,6 +280,8 @@ export interface CreateCardResponse {
   liability_account_id: string;
   name: string;
   last_four: string | null;
+  skin?: CardSkin;
+  monthly_ceiling_cents?: number | null;
   currency: string;
   credit_limit_cents: number;
   closing_day: number;
@@ -662,6 +706,7 @@ export interface UserPreferences {
   locale: AppLocale;
   hide_values: boolean;
   home_modules: HomeModuleConfig[];
+  theme?: UserTheme;
 }
 
 export interface UserPreferencesResponse extends UserPreferences {
@@ -686,6 +731,7 @@ export interface UpdatePreferencesRequest {
   locale?: AppLocale;
   hide_values?: boolean;
   home_modules?: HomeModuleConfig[];
+  theme?: UserTheme;
 }
 
 export interface ChangePasswordRequest {
@@ -880,3 +926,415 @@ export interface ListImportBatchesResponse {
   batches: StatementImportBatchSummary[];
   count: number;
 }
+
+// ============================================================================
+// PHASE 3A: FAMILY WIZARD, INTERACTIVE LEDGER METADATA & UNIFIED NOTES/PLANS
+// ============================================================================
+
+export type LedgerDirection = 'inflow' | 'outflow' | 'transfer';
+export type NoteScope = 'personal' | 'family';
+export type NoteSourceType = 'free' | 'plan' | 'transaction' | 'card';
+export type NoteHorizon = '1y' | '5y' | '10y';
+export type FamilyBucketPreset = '50_20_22_8' | 'custom' | 'none';
+
+export interface FamilyWorkspaceSettings {
+  share_accounts: boolean;
+  share_goals: boolean;
+  share_notes: boolean;
+  share_cards: boolean;
+  members_can_edit_plans: boolean;
+  updated_at?: string;
+}
+
+export interface FamilyWizardCustomBucketInput {
+  name: string;
+  target_bps: number;
+}
+
+export interface FamilyWizardInitialGoalInput {
+  name: string;
+  target_cents: number;
+  target_date?: string | null;
+  monthly_contribution_cents?: number;
+}
+
+export interface FamilyWizardInitialPlanNoteInput {
+  horizon: NoteHorizon;
+  title: string;
+  content: string;
+}
+
+export interface CreateFamilyWizardRequest {
+  name: string;
+  default_currency?: string;
+  settings?: {
+    share_accounts: boolean;
+    share_goals: boolean;
+    share_notes: boolean;
+    share_cards: boolean;
+    members_can_edit_plans: boolean;
+  };
+  initial_invites?: CreateWorkspaceInviteRequest[];
+  initial_setup?: {
+    create_shared_accounts?: boolean;
+    bucket_preset?: FamilyBucketPreset;
+    custom_buckets?: FamilyWizardCustomBucketInput[];
+    initial_goal?: FamilyWizardInitialGoalInput;
+    initial_plan_note?: FamilyWizardInitialPlanNoteInput;
+  };
+}
+
+export interface CreateFamilyWizardResponse {
+  workspace: Workspace;
+  settings: FamilyWorkspaceSettings;
+  invites: CreateWorkspaceInviteResponse[];
+  starter_summary: {
+    accounts_created: number;
+    buckets_created: number;
+    goals_created: number;
+    plan_notes_created: number;
+  };
+}
+
+export interface JoinFamilyRequest {
+  token: string;
+}
+
+export interface JoinFamilyResponse {
+  workspace: Workspace;
+}
+
+export interface LeaveFamilyResponse {
+  workspace_id: string;
+  user_id: string;
+  status: 'REVOKED';
+}
+
+export interface UpdateTransactionMetadataRequest {
+  description?: string | null;
+  category?: string | null;
+  counterparty?: string | null;
+  effective_date?: string | null;
+}
+
+export interface TransactionMetadataResponse {
+  transaction_id: string;
+  workspace_id: string;
+  custom_description: string | null;
+  category: string | null;
+  counterparty: string | null;
+  custom_date: string | null;
+  updated_by_user_id: string;
+  updated_at: string;
+}
+
+export interface NoteItem {
+  id: string;
+  workspace_id: string;
+  author_user_id: string;
+  author_display_name: string;
+  scope: NoteScope;
+  source_type: NoteSourceType;
+  format?: NoteFormat;
+  horizon: NoteHorizon | null;
+  source_id: string | null;
+  account_id: string | null;
+  account_name: string | null;
+  category: string | null;
+  note_date: string;
+  title: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FacetValueCount<T extends string | number = string> {
+  value: T;
+  count: number;
+}
+
+export interface AccountFacetCount {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface NotesFacets {
+  scope: FacetValueCount<NoteScope>[];
+  account: AccountFacetCount[];
+  year: FacetValueCount<number>[];
+  month: FacetValueCount<number>[];
+  category: FacetValueCount<string>[];
+  source_type: FacetValueCount<NoteSourceType>[];
+  horizon: FacetValueCount<NoteHorizon>[];
+}
+
+export interface ListNotesParams {
+  workspace_id?: string;
+  scope?: 'personal' | 'family' | 'both';
+  account_id?: string;
+  year?: number;
+  month?: number;
+  category?: string;
+  source_type?: NoteSourceType;
+  horizon?: NoteHorizon;
+  source_id?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ListNotesResponse {
+  items: NoteItem[];
+  total: number;
+  facets: NotesFacets;
+}
+
+export interface CreateNoteRequest {
+  workspace_id: string;
+  scope: NoteScope;
+  source_type: NoteSourceType;
+  format?: NoteFormat;
+  horizon?: NoteHorizon | null;
+  source_id?: string | null;
+  account_id?: string | null;
+  category?: string | null;
+  note_date?: string;
+  title: string;
+  content: string;
+}
+
+export interface UpdateNoteRequest {
+  title?: string;
+  content?: string;
+  format?: NoteFormat;
+  category?: string | null;
+  note_date?: string;
+  horizon?: NoteHorizon;
+}
+
+export interface DeleteNoteResponse {
+  id: string;
+  is_active: false;
+}
+
+// ============================================================================
+// PHASE 3B: GRAPHICAL CARD SKINS, INVOICES CAROUSEL, CONTAINMENT & EXIT PLANS
+// ============================================================================
+
+export type CardSkin =
+  | 'black'
+  | 'platinum'
+  | 'green'
+  | 'blue'
+  | 'qg_orange'
+  | 'graphite'
+  | 'burgundy';
+
+export const CARD_SKINS: readonly CardSkin[] = [
+  'black',
+  'platinum',
+  'green',
+  'blue',
+  'qg_orange',
+  'graphite',
+  'burgundy',
+] as const;
+
+export interface UpdateCardAppearanceRequest {
+  skin?: CardSkin;
+  last_four?: string | null;
+}
+
+export interface UpdateCardAppearanceResponse {
+  id: string;
+  workspace_id: string;
+  skin: CardSkin;
+  last_four: string | null;
+  monthly_ceiling_cents: number | null;
+  updated_at: string;
+}
+
+export type MonthlyInvoiceAggregateStatus =
+  | 'EMPTY'
+  | 'OPEN'
+  | 'CLOSED'
+  | 'PARTIAL'
+  | 'PAID'
+  | 'FUTURE'
+  | 'OVERDUE';
+
+export interface MonthlyInvoiceCardEntry {
+  card_id: string;
+  card_name: string;
+  skin: CardSkin;
+  last_four: string | null;
+  statement_id: string;
+  closing_date: string;
+  due_date: string;
+  status: StatementStatus;
+  total_cents: number;
+  paid_cents: number;
+  remaining_cents: number;
+}
+
+export interface MonthlyInvoiceInstallmentItem {
+  id: string;
+  card_id: string;
+  card_name: string;
+  installment_plan_id: string;
+  description: string;
+  purchase_date: string;
+  installment_number: number;
+  total_installments: number;
+  amount_cents: number;
+  due_date: string;
+  status: InstallmentItemStatus;
+}
+
+export interface MonthlyInvoiceSummary {
+  month: string;
+  status: MonthlyInvoiceAggregateStatus;
+  total_cents: number;
+  paid_cents: number;
+  remaining_cents: number;
+  earliest_due_date: string | null;
+  per_card: MonthlyInvoiceCardEntry[];
+  installment_items: MonthlyInvoiceInstallmentItem[];
+}
+
+export interface GetCardInvoicesResponse {
+  workspace_id: string;
+  currency: string;
+  card_id: string | null;
+  from_month: string;
+  months_count: number;
+  invoices: MonthlyInvoiceSummary[];
+}
+
+export type ContainmentAlertStatus = 'SAFE' | 'WARNING' | 'EXCEEDED';
+
+export interface CardContainmentEvaluationItem {
+  card_id: string;
+  card_name: string;
+  monthly_ceiling_cents: number | null;
+  month_total_cents: number;
+  utilization_bps: number | null;
+  remaining_cents: number | null;
+  status: ContainmentAlertStatus;
+}
+
+export interface ContainmentPlanDto {
+  id: string;
+  visibility: Visibility;
+  global_monthly_ceiling_cents: number;
+  updated_at: string;
+}
+
+export interface ContainmentEvaluationDto {
+  month: string;
+  global_monthly_ceiling_cents: number;
+  total_month_cents: number;
+  global_utilization_bps: number;
+  remaining_global_cents: number;
+  global_status: ContainmentAlertStatus;
+  cards: CardContainmentEvaluationItem[];
+}
+
+export interface ContainmentPlanResponse {
+  workspace_id: string;
+  currency: string;
+  is_configured: boolean;
+  plan: ContainmentPlanDto | null;
+  evaluation: ContainmentEvaluationDto | null;
+}
+
+export interface PutContainmentPlanRequest {
+  workspace_id: string;
+  visibility?: Visibility;
+  currency?: string;
+  month?: string;
+  global_monthly_ceiling_cents: number;
+  card_ceilings?: Array<{
+    card_id: string;
+    monthly_ceiling_cents: number | null;
+  }>;
+}
+
+export type ExitPlanStatus = 'DEBT_FREE' | 'ON_TRACK' | 'COMPROMISED';
+
+export interface ExitPlanMonthPoint {
+  month: string;
+  month_index: number;
+  target_cap_cents: number;
+  committed_cents: number;
+  excess_cents: number;
+  is_compromised: boolean;
+}
+
+export interface CreditExitPlanSummaryDto {
+  compromised_months_count: number;
+  first_compromised_month: string | null;
+  total_excess_cents: number;
+  total_committed_horizon_cents: number;
+  beyond_horizon_committed_cents: number;
+  projected_zero_month: string | null;
+  within_target_horizon: boolean;
+  plan_status: ExitPlanStatus;
+}
+
+export interface CreditExitPlanDto {
+  id: string;
+  visibility: Visibility;
+  monthly_credit_cap_cents: number;
+  target_months: number;
+  start_month: string;
+  updated_at: string;
+}
+
+export interface CreditExitPlanEvaluationDto {
+  start_month: string;
+  target_months: number;
+  monthly_credit_cap_cents: number;
+  months: ExitPlanMonthPoint[];
+  summary: CreditExitPlanSummaryDto;
+}
+
+export interface CreditExitPlanResponse {
+  workspace_id: string;
+  currency: string;
+  is_configured: boolean;
+  plan: CreditExitPlanDto | null;
+  evaluation: CreditExitPlanEvaluationDto | null;
+}
+
+export interface PutCreditExitPlanRequest {
+  workspace_id: string;
+  visibility?: Visibility;
+  currency?: string;
+  monthly_credit_cap_cents: number;
+  target_months: number;
+  start_month: string;
+}
+
+// ============================================================================
+// PHASE 3C: DARK MODE THEME, NOTE FORMATS (20K) & ACCOUNT SUB-BALLOONS
+// ============================================================================
+
+export const USER_THEMES = ['light', 'dark'] as const;
+export type UserTheme = (typeof USER_THEMES)[number];
+
+export const NOTE_FORMATS = ['sticky', 'document'] as const;
+export type NoteFormat = (typeof NOTE_FORMATS)[number];
+
+export const MAX_NOTE_CONTENT_LENGTH = 20_000 as const;
+export const MAX_ACCOUNT_POCKETS = 20 as const;
+export const MAX_POCKET_NAME_LENGTH = 80 as const;
+export const MAX_POCKET_NOTE_LENGTH = 280 as const;
+export const MAX_POCKET_SORT_ORDER = 100 as const;
+export const MAX_POCKET_CENTS = 10_000_000_000_000 as const;
+
+export const NOTE_PREVIEW_DELAY_MS = 5_000 as const;
+export const NOTE_PREVIEW_INDICATOR_DELAY_MS = 1_000 as const;
+export const WHEEL_DELTA_THRESHOLD = 30 as const;
+export const CARD_DECK_LOCK_DURATION_MS = 550 as const;

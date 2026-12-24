@@ -22,6 +22,7 @@ import type {
   Visibility,
 } from '../api/types';
 import { Badge, VisibilityBadge } from '../components/Badge';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { MoneyAmount } from '../components/MoneyAmount';
 import { MoneyInput } from '../components/MoneyInput';
 import { useAuth } from '../context/AuthContext';
@@ -63,7 +64,10 @@ export function ForecastView() {
   const [recDayOfMonth, setRecDayOfMonth] = useState(5);
   const [recVisibility, setRecVisibility] = useState<Visibility>('PRIVATE');
   const [savingRecurring, setSavingRecurring] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteRecurringTarget, setDeleteRecurringTarget] =
+    useState<RecurringCashflowItem | null>(null);
+  const [deletingRecurring, setDeletingRecurring] = useState(false);
+  const [deleteRecurringError, setDeleteRecurringError] = useState<string | null>(null);
   const [recurringError, setRecurringError] = useState<string | null>(null);
 
   const loadForecastData = useCallback(async () => {
@@ -158,16 +162,20 @@ export function ForecastView() {
     }
   };
 
-  const handleDeleteRecurring = async (recurringId: string) => {
-    setRecurringError(null);
-    setDeletingId(recurringId);
+  const handleConfirmDeleteRecurring = async () => {
+    if (!deleteRecurringTarget) {
+      return;
+    }
+    setDeleteRecurringError(null);
+    setDeletingRecurring(true);
     try {
-      await api.deleteRecurringCashflow(recurringId);
+      await api.deleteRecurringCashflow(deleteRecurringTarget.id);
+      setDeleteRecurringTarget(null);
       await loadForecastData();
     } catch (err) {
-      setRecurringError(formatApiError(err));
+      setDeleteRecurringError(formatApiError(err));
     } finally {
-      setDeletingId(null);
+      setDeletingRecurring(false);
     }
   };
 
@@ -611,10 +619,12 @@ export function ForecastView() {
                     {canWrite ? (
                       <button
                         type="button"
-                        disabled={deletingId === item.id}
-                        onClick={() => void handleDeleteRecurring(item.id)}
+                        onClick={() => {
+                          setDeleteRecurringError(null);
+                          setDeleteRecurringTarget(item);
+                        }}
                         aria-label={t.forecast.removeRecurringAria(item.name)}
-                        className="rounded-lg p-1 text-[#94A3B8] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-50"
+                        className="rounded-lg p-1 text-[#94A3B8] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -761,6 +771,36 @@ export function ForecastView() {
           </div>
         </aside>
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteRecurringTarget)}
+        onClose={() => {
+          setDeleteRecurringTarget(null);
+          setDeleteRecurringError(null);
+        }}
+        onConfirm={handleConfirmDeleteRecurring}
+        title={t.confirmDelete.recurringTitle}
+        itemSummary={
+          deleteRecurringTarget ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">{deleteRecurringTarget.name}</span>
+              <MoneyAmount
+                cents={
+                  deleteRecurringTarget.direction === 'INCOME'
+                    ? deleteRecurringTarget.amount_cents
+                    : -deleteRecurringTarget.amount_cents
+                }
+                currency={deleteRecurringTarget.currency}
+                showSign
+                className="shrink-0 text-[#64748B]"
+              />
+            </div>
+          ) : null
+        }
+        impactWarning={t.confirmDelete.recurringImpact}
+        errorMessage={deleteRecurringError}
+        isBusy={deletingRecurring}
+      />
     </div>
   );
 }
@@ -834,7 +874,7 @@ function ForecastSvgChart({
               x2={width - padRight}
               y1={y}
               y2={y}
-              stroke="#E2E8F0"
+              stroke="var(--border-subtle)"
               strokeDasharray="3 3"
             />
           );
@@ -846,7 +886,7 @@ function ForecastSvgChart({
           x2={width - padRight}
           y1={zeroY}
           y2={zeroY}
-          stroke="#CBD5E1"
+          stroke="var(--border-strong)"
           strokeWidth={1.2}
         />
 
@@ -931,7 +971,7 @@ function ForecastSvgChart({
                 x={cx}
                 y={height - 12}
                 textAnchor="middle"
-                fill={isSelected ? '#111317' : '#64748B'}
+                fill={isSelected ? 'var(--text-primary)' : 'var(--text-secondary)'}
                 fontSize={10}
                 fontWeight={isSelected ? 700 : 500}
               >
@@ -945,11 +985,11 @@ function ForecastSvgChart({
           );
         })}
 
-        {/* Projected Ending Balance Line (Graphite #111317) */}
+        {/* Projected Ending Balance Line */}
         {months.length > 1 ? (
           <polyline
             fill="none"
-            stroke="#111317"
+            stroke="var(--text-primary)"
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -968,8 +1008,8 @@ function ForecastSvgChart({
               cx={cx}
               cy={cy}
               r={isSelected ? 5 : 3.5}
-              fill={m.is_deficit ? '#DC2626' : '#D9480F'}
-              stroke="#FFFFFF"
+              fill={m.is_deficit ? '#DC2626' : '#FF6214'}
+              stroke="var(--bg-surface)"
               strokeWidth={1.8}
             />
           );
@@ -991,7 +1031,7 @@ function ForecastSvgChart({
           {t.forecast.legendCardBills}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-[#111317]" />
+          <span className="h-0.5 w-4 rounded-full bg-[var(--text-primary)]" />
           {t.forecast.legendEndingBalance}
         </span>
       </div>

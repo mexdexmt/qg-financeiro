@@ -1,7 +1,14 @@
 import { AlertTriangle, CreditCard } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
-import type { Account, CreateCardRequest, Visibility } from '../../api/types';
+import {
+  CARD_SKINS,
+  type Account,
+  type CardSkin,
+  type CreateCardRequest,
+  type Visibility,
+} from '../../api/types';
+import { CARD_SKIN_THEMES } from '../../components/GraphicalCreditCard';
 import { Modal } from '../../components/Modal';
 import { MoneyInput } from '../../components/MoneyInput';
 import { useI18n } from '../../i18n/I18nContext';
@@ -29,6 +36,7 @@ export function NewCardModal({
 
   const [name, setName] = useState('');
   const [lastFour, setLastFour] = useState('');
+  const [skin, setSkin] = useState<CardSkin>('black');
   const [currency, setCurrency] = useState(defaultCurrency);
   const [creditLimitCents, setCreditLimitCents] = useState(500_000);
   const [closingDay, setClosingDay] = useState(10);
@@ -55,6 +63,7 @@ export function NewCardModal({
     if (isOpen) {
       setName('');
       setLastFour('');
+      setSkin('black');
       setCurrency(defaultCurrency);
       setCreditLimitCents(500_000);
       setClosingDay(10);
@@ -118,6 +127,7 @@ export function NewCardModal({
       workspace_id: workspaceId,
       name: trimmedName,
       ...(cleanedLastFour.length === 4 ? { last_four: cleanedLastFour } : {}),
+      skin,
       currency,
       credit_limit_cents: creditLimitCents,
       closing_day: closingDay,
@@ -199,6 +209,38 @@ export function NewCardModal({
               placeholder="4821"
               className="qg-input font-num w-full rounded-xl px-3 py-2.5 text-sm placeholder:text-[#94A3B8]"
             />
+          </div>
+        </div>
+
+        {/* Card Visual Skin Selector */}
+        <div>
+          <span className="mb-1.5 block text-xs font-medium text-[#475569]">
+            {t.cardsPhase3b.skinPickerLabel}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {CARD_SKINS.map((skinKey) => {
+              const selected = skin === skinKey;
+              return (
+                <button
+                  key={skinKey}
+                  type="button"
+                  onClick={() => setSkin(skinKey)}
+                  aria-pressed={selected}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition-all ${
+                    selected
+                      ? 'border-[#FF5500] bg-[#FFF0E6] text-[#D9480F]'
+                      : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1]'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 rounded-full border border-black/10"
+                    style={{ backgroundColor: CARD_SKIN_THEMES[skinKey].swatchColor }}
+                  />
+                  <span>{t.enums.cardSkin[skinKey]}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

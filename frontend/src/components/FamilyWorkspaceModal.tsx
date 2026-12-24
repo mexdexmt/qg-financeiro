@@ -23,6 +23,7 @@ import type {
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { Badge, InviteStatusBadge, RoleBadge } from './Badge';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { Modal } from './Modal';
 
 export interface FamilyWorkspaceModalProps {
@@ -73,10 +74,13 @@ export function FamilyWorkspaceModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Member actions
+  // Member & Invite ConfirmDeleteModal targets
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
-  const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(null);
-  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
+  const [removeMemberTarget, setRemoveMemberTarget] = useState<WorkspaceMemberItem | null>(null);
+  const [removingMember, setRemovingMember] = useState(false);
+  const [revokeInviteTarget, setRevokeInviteTarget] = useState<WorkspaceInviteItem | null>(null);
+  const [revokingInvite, setRevokingInvite] = useState(false);
+  const [confirmModalError, setConfirmModalError] = useState<string | null>(null);
 
   // Invite creation
   const [inviteEmail, setInviteEmail] = useState('');
@@ -88,7 +92,6 @@ export function FamilyWorkspaceModal({
     email: string;
   } | null>(null);
   const [copiedToken, setCopiedToken] = useState(false);
-  const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
 
   const loadMembers = useCallback(async () => {
     setLoadingMembers(true);
@@ -123,7 +126,9 @@ export function FamilyWorkspaceModal({
       // Clear sensitive one-time invite token from memory immediately on close
       setCreatedToken(null);
       setCopiedToken(false);
-      setConfirmRemoveUserId(null);
+      setRemoveMemberTarget(null);
+      setRevokeInviteTarget(null);
+      setConfirmModalError(null);
       setErrorMsg(null);
       setSuccessMsg(null);
       return;
@@ -132,7 +137,9 @@ export function FamilyWorkspaceModal({
     setActiveTab('members');
     setErrorMsg(null);
     setSuccessMsg(null);
-    setConfirmRemoveUserId(null);
+    setRemoveMemberTarget(null);
+    setRevokeInviteTarget(null);
+    setConfirmModalError(null);
     void loadMembers();
     if (isOwner) {
       void loadInvites();
@@ -174,23 +181,32 @@ export function FamilyWorkspaceModal({
     }
   };
 
-  const handleRemoveMember = async (member: WorkspaceMemberItem) => {
-    setErrorMsg(null);
+  const handleConfirmRemoveMember = async () => {
+    if (!removeMemberTarget) {
+      return;
+    }
+    setConfirmModalError(null);
     setSuccessMsg(null);
-    setRemovingUserId(member.user_id);
+    setRemovingMember(true);
     try {
-      await api.revokeWorkspaceMember(workspace.id, member.user_id);
-      setConfirmRemoveUserId(null);
-      if (user && member.user_id === user.id) {
+      const isSelf = user?.id === removeMemberTarget.user_id;
+      if (isSelf) {
+        await api.leaveFamily(workspace.id);
+      } else {
+        await api.revokeWorkspaceMember(workspace.id, removeMemberTarget.user_id);
+      }
+      const removedId = removeMemberTarget.user_id;
+      setRemoveMemberTarget(null);
+      if (isSelf) {
         await onWorkspaceLeft();
         return;
       }
-      setMembers((prev) => prev.filter((m) => m.user_id !== member.user_id));
+      setMembers((prev) => prev.filter((m) => m.user_id !== removedId));
       setSuccessMsg(t.family.memberRemovedToast);
     } catch (err) {
-      setErrorMsg(formatApiError(err));
+      setConfirmModalError(formatApiError(err));
     } finally {
-      setRemovingUserId(null);
+      setRemovingMember(false);
     }
   };
 
@@ -238,20 +254,25 @@ export function FamilyWorkspaceModal({
     }
   };
 
-  const handleRevokeInvite = async (inviteId: string) => {
-    setErrorMsg(null);
+  const handleConfirmRevokeInvite = async () => {
+    if (!revokeInviteTarget) {
+      return;
+    }
+    setConfirmModalError(null);
     setSuccessMsg(null);
-    setRevokingInviteId(inviteId);
+    setRevokingInvite(true);
     try {
+      const inviteId = revokeInviteTarget.id;
       await api.revokeWorkspaceInvite(workspace.id, inviteId);
+      setRevokeInviteTarget(null);
       setInvites((prev) =>
         prev.map((inv) => (inv.id === inviteId ? { ...inv, status: 'REVOKED' } : inv)),
       );
       setSuccessMsg(t.family.inviteRevokedToast);
     } catch (err) {
-      setErrorMsg(formatApiError(err));
+      setConfirmModalError(formatApiError(err));
     } finally {
-      setRevokingInviteId(null);
+      setRevokingInvite(false);
     }
   };
 
@@ -341,12 +362,11 @@ export function FamilyWorkspaceModal({
               <div className="space-y-2">
                 {members.map((member) => {
                   const isSelf = user?.id === member.user_id;
-                  const isSoleOwner = member.role === 'OWNER' && ownerCount <= 1;
+                  const isSoleOwnerWithOthers =
+                    member.role === 'OWNER' && ownerCount <= 1 && members.length > 1;
                   const canRemove =
-                    !isSoleOwner && ((isOwner && !isSelf) || isSelf);
-                  const confirming = confirmRemoveUserId === member.user_id;
+                    !isSoleOwnerWithOthers && ((isOwner && !isSelf) || isSelf);
                   const isUpdating = updatingUserId === member.user_id;
-                  const isRemoving = removingUserId === member.user_id;
 
                   return (
                     <div
@@ -378,7 +398,7 @@ export function FamilyWorkspaceModal({
                           <select
                             aria-label={t.family.roleSelectAria(member.display_name)}
                             value={member.role}
-                            disabled={isUpdating || isRemoving}
+                            disabled={isUpdating || removingMember}
                             onChange={(e) =>
                               void handleRoleChange(member, e.target.value as WorkspaceRole)
                             }
@@ -391,49 +411,25 @@ export function FamilyWorkspaceModal({
                         ) : null}
 
                         {canRemove ? (
-                          confirming ? (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isRemoving}
-                                onClick={() => void handleRemoveMember(member)}
-                                className="rounded-lg bg-[#DC2626] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-                              >
-                                {isRemoving
-                                  ? isSelf
-                                    ? t.family.leavingCta
-                                    : t.family.removingCta
-                                  : isSelf
-                                    ? t.family.confirmLeaveCta
-                                    : t.family.confirmRemoveCta}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isRemoving}
-                                onClick={() => setConfirmRemoveUserId(null)}
-                                className="rounded-lg border border-[#E2E8F0] bg-white px-2 py-1.5 text-[11px] font-medium text-[#475569] hover:bg-[#F9FAFC]"
-                              >
-                                {t.common.cancel}
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRemoveUserId(member.user_id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition-colors hover:border-red-200 hover:bg-[#FEF2F2] hover:text-[#DC2626]"
-                            >
-                              {isSelf ? (
-                                <LogOut className="h-3 w-3" />
-                              ) : (
-                                <UserMinus className="h-3 w-3" />
-                              )}
-                              <span>
-                                {isSelf
-                                  ? t.family.leaveWorkspaceCta
-                                  : t.family.removeMemberCta}
-                              </span>
-                            </button>
-                          )
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmModalError(null);
+                              setRemoveMemberTarget(member);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition-colors hover:border-red-200 hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                          >
+                            {isSelf ? (
+                              <LogOut className="h-3 w-3" />
+                            ) : (
+                              <UserMinus className="h-3 w-3" />
+                            )}
+                            <span>
+                              {isSelf
+                                ? t.family.leaveWorkspaceCta
+                                : t.family.removeMemberCta}
+                            </span>
+                          </button>
                         ) : null}
                       </div>
                     </div>
@@ -605,50 +601,97 @@ export function FamilyWorkspaceModal({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {invites.map((inv) => {
-                    const isRevoking = revokingInviteId === inv.id;
-                    return (
-                      <div
-                        key={inv.id}
-                        className="qg-well flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-xs font-semibold text-[#111317]">
-                              {inv.invitee_email}
-                            </p>
-                            <RoleBadge role={inv.role} />
-                            <InviteStatusBadge status={inv.status} />
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#64748B]">
-                            {t.family.expiresOn(formatDate(isoTimestampToDate(inv.expires_at)))}
+                  {invites.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="qg-well flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-xs font-semibold text-[#111317]">
+                            {inv.invitee_email}
                           </p>
+                          <RoleBadge role={inv.role} />
+                          <InviteStatusBadge status={inv.status} />
                         </div>
-
-                        {inv.status === 'PENDING' ? (
-                          <button
-                            type="button"
-                            disabled={isRevoking}
-                            onClick={() => void handleRevokeInvite(inv.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition-colors hover:border-red-200 hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            <span>
-                              {isRevoking
-                                ? t.family.revokingInviteCta
-                                : t.family.revokeInviteCta}
-                            </span>
-                          </button>
-                        ) : null}
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">
+                          {t.family.expiresOn(formatDate(isoTimestampToDate(inv.expires_at)))}
+                        </p>
                       </div>
-                    );
-                  })}
+
+                      {inv.status === 'PENDING' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmModalError(null);
+                            setRevokeInviteTarget(inv);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition-colors hover:border-red-200 hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>{t.family.revokeInviteCta}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           </div>
         ) : null}
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(removeMemberTarget)}
+        onClose={() => {
+          setRemoveMemberTarget(null);
+          setConfirmModalError(null);
+        }}
+        onConfirm={handleConfirmRemoveMember}
+        title={
+          removeMemberTarget && user?.id === removeMemberTarget.user_id
+            ? t.confirmDelete.leaveFamilyTitle
+            : t.confirmDelete.removeMemberTitle
+        }
+        itemSummary={
+          removeMemberTarget
+            ? `${removeMemberTarget.display_name} (${removeMemberTarget.email})`
+            : null
+        }
+        impactWarning={
+          removeMemberTarget && user?.id === removeMemberTarget.user_id
+            ? t.confirmDelete.leaveFamilyImpact
+            : t.confirmDelete.removeMemberImpact
+        }
+        errorMessage={confirmModalError}
+        confirmLabel={
+          removeMemberTarget && user?.id === removeMemberTarget.user_id
+            ? t.family.confirmLeaveCta
+            : t.family.confirmRemoveCta
+        }
+        confirmBusyLabel={
+          removeMemberTarget && user?.id === removeMemberTarget.user_id
+            ? t.family.leavingCta
+            : t.family.removingCta
+        }
+        isBusy={removingMember}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(revokeInviteTarget)}
+        onClose={() => {
+          setRevokeInviteTarget(null);
+          setConfirmModalError(null);
+        }}
+        onConfirm={handleConfirmRevokeInvite}
+        title={t.confirmDelete.revokeInviteTitle}
+        itemSummary={revokeInviteTarget ? revokeInviteTarget.invitee_email : null}
+        impactWarning={t.confirmDelete.revokeInviteImpact}
+        errorMessage={confirmModalError}
+        confirmLabel={t.family.revokeInviteCta}
+        confirmBusyLabel={t.family.revokingInviteCta}
+        isBusy={revokingInvite}
+      />
     </Modal>
   );
 }

@@ -109,6 +109,7 @@ describe('Wave 2 API — Profile, Preferences, Password/Logout Revocation & Yiel
           locale: 'pt-BR',
           hide_values: false,
           home_modules: DEFAULT_HOME_MODULES,
+          theme: 'light',
         },
       });
 
@@ -180,6 +181,7 @@ describe('Wave 2 API — Profile, Preferences, Password/Logout Revocation & Yiel
         locale: 'pt-BR',
         hide_values: false,
         home_modules: DEFAULT_HOME_MODULES,
+        theme: 'light',
         updated_at: null,
       });
 
@@ -216,10 +218,11 @@ describe('Wave 2 API — Profile, Preferences, Password/Logout Revocation & Yiel
         locale: 'en-US',
         hide_values: true,
         home_modules: expectedSortedModules,
+        theme: 'light',
         updated_at: expect.any(String),
       });
 
-      // Partial update of ONLY hide_values preserves locale & home_modules
+      // Partial update of ONLY hide_values preserves locale, theme & home_modules
       const partialRes = await request(app)
         .patch('/api/v1/me/preferences')
         .set('Authorization', `Bearer ${userA.token}`)
@@ -230,6 +233,7 @@ describe('Wave 2 API — Profile, Preferences, Password/Logout Revocation & Yiel
           locale: 'en-US',
           hide_values: false,
           home_modules: expectedSortedModules,
+          theme: 'light',
         }),
       );
 
@@ -242,6 +246,7 @@ describe('Wave 2 API — Profile, Preferences, Password/Logout Revocation & Yiel
         locale: 'pt-BR',
         hide_values: false,
         home_modules: DEFAULT_HOME_MODULES,
+        theme: 'light',
         updated_at: null,
       });
 

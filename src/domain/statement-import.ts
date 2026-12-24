@@ -96,7 +96,10 @@ function isFormulaLeadingChar(ch: string): boolean {
  * in a fixed-point loop per CWE-1236, trims, and caps length to MAX_IMPORT_DESCRIPTION_LENGTH (200).
  * Returns '' if no safe characters remain.
  */
-export function sanitizeImportDescription(raw: string): string {
+export function sanitizeImportDescription(
+  raw: string,
+  maxLength: number = MAX_IMPORT_DESCRIPTION_LENGTH,
+): string {
   if (typeof raw !== 'string' || raw.length === 0) {
     return '';
   }
@@ -123,7 +126,7 @@ export function sanitizeImportDescription(raw: string): string {
     return '';
   }
 
-  return normalized.slice(0, MAX_IMPORT_DESCRIPTION_LENGTH).trim();
+  return normalized.slice(0, maxLength).trim();
 }
 
 function sanitizeFitid(raw: string | null): string | null {

@@ -5,12 +5,15 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Moon,
   RefreshCw,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
 
 type AuthMode = 'login' | 'register';
@@ -46,6 +49,7 @@ const LOCAL_DEMO_CONFIG = IS_DEV
 
 export function AuthView() {
   const { login, register, sessionExpired, clearSessionNotice } = useAuth();
+  const { isDark, toggleThemeLocal } = useTheme();
   const { locale, setLocale, t, formatApiError } = useI18n();
 
   const [mode, setMode] = useState<AuthMode>('login');
@@ -135,9 +139,9 @@ export function AuthView() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F9FAFC] px-4 py-12">
-      {/* Top-right PT | EN Language Switcher */}
-      <div className="absolute top-5 right-5">
+    <div className="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 py-12">
+      {/* Top-right PT | EN Language Switcher & Light/Dark Toggle */}
+      <div className="absolute top-5 right-5 flex items-center gap-2">
         <div
           role="group"
           aria-label={t.common.switchLanguageAria}
@@ -168,13 +172,24 @@ export function AuthView() {
             EN
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => toggleThemeLocal()}
+          aria-pressed={isDark}
+          aria-label={isDark ? t.theme.switchToLightAria : t.theme.switchToDarkAria}
+          title={isDark ? t.theme.switchToLightTitle : t.theme.switchToDarkTitle}
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+        >
+          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
       </div>
 
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center">
           <img
-            src="/qg-logo.png"
+            src={isDark ? '/qg-logo-dark.png' : '/qg-logo.png'}
             alt={t.brand.name}
             className="mb-3 h-14 w-auto select-none object-contain"
           />

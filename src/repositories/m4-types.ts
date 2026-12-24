@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
+import { USER_THEMES, type UserTheme } from '../domain/account-pockets';
 import type { WorkspaceSummary } from './types';
+
+export { USER_THEMES, type UserTheme };
 
 export const USER_LOCALES = ['pt-BR', 'en-US'] as const;
 export type UserLocale = (typeof USER_LOCALES)[number];
@@ -40,7 +43,15 @@ export type SecurityAuditAction =
   | 'WORKSPACE_INVITE_ACCEPTED'
   | 'WORKSPACE_MEMBER_UPDATED'
   | 'WORKSPACE_MEMBER_REVOKED'
-  | 'STATEMENT_IMPORTED';
+  | 'STATEMENT_IMPORTED'
+  | 'FAMILY_WIZARD_CREATED'
+  | 'LEDGER_METADATA_UPDATED'
+  | 'NOTE_CREATED'
+  | 'NOTE_DELETED'
+  | 'CARD_APPEARANCE_UPDATED'
+  | 'CONTAINMENT_PLAN_UPDATED'
+  | 'CREDIT_EXIT_PLAN_UPDATED'
+  | 'ACCOUNT_UPDATED';
 
 export interface SecurityAuditLogRecord {
   readonly id: string;
@@ -66,6 +77,7 @@ export interface UserPreferencesRecord {
   readonly locale: UserLocale;
   readonly hideValues: boolean;
   readonly homeModules: readonly HomeModulePreference[];
+  readonly theme: UserTheme;
   readonly updatedAt: string | null;
 }
 
@@ -76,6 +88,7 @@ export interface MeProfileResult {
     readonly locale: UserLocale;
     readonly hideValues: boolean;
     readonly homeModules: readonly HomeModulePreference[];
+    readonly theme: UserTheme;
   };
 }
 
@@ -90,6 +103,7 @@ export interface UpdatePreferencesInput {
   readonly locale?: UserLocale;
   readonly hideValues?: boolean;
   readonly homeModules?: readonly HomeModulePreference[];
+  readonly theme?: UserTheme;
   readonly ipHash: string | null;
 }
 
@@ -137,6 +151,7 @@ export function getDefaultUserPreferences(): UserPreferencesRecord {
     locale: 'pt-BR',
     hideValues: false,
     homeModules: cloneDefaultHomeModules(),
+    theme: 'light',
     updatedAt: null,
   };
 }

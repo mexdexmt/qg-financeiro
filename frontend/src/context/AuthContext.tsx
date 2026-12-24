@@ -24,6 +24,7 @@ import type {
 } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import { usePrivacy } from './PrivacyContext';
+import { useTheme } from './ThemeContext';
 
 const SESSION_STORAGE_KEY = 'qg_bank_session_v1';
 
@@ -118,6 +119,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { locale, setLocale } = useI18n();
   const { isPrivacyMasked, setPrivacyMasked } = usePrivacy();
+  const { theme, setThemeLocal } = useTheme();
 
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -132,10 +134,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (prefs.locale === 'pt-BR' || prefs.locale === 'en-US') {
         setLocale(prefs.locale);
       }
+      if (prefs.theme === 'light' || prefs.theme === 'dark') {
+        setThemeLocal(prefs.theme);
+      }
       setPrivacyMasked(Boolean(prefs.hide_values));
       setHomeModules(normalizeHomeModules(prefs.home_modules));
     },
-    [setLocale, setPrivacyMasked],
+    [setLocale, setThemeLocal, setPrivacyMasked],
   );
 
   const clearSessionState = useCallback(
@@ -350,10 +355,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const prevLocale = locale;
       const prevHide = isPrivacyMasked;
       const prevModules = homeModules;
+      const prevTheme = theme;
 
       // Optimistic UI update
       if (patch.locale !== undefined) {
         setLocale(patch.locale);
+      }
+      if (patch.theme !== undefined) {
+        setThemeLocal(patch.theme);
       }
       if (patch.hide_values !== undefined) {
         setPrivacyMasked(patch.hide_values);
@@ -368,12 +377,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         // Roll back to previous snapshot on failure
         setLocale(prevLocale);
+        setThemeLocal(prevTheme);
         setPrivacyMasked(prevHide);
         setHomeModules(prevModules);
         throw err;
       }
     },
-    [locale, isPrivacyMasked, homeModules, setLocale, setPrivacyMasked, applyPreferences],
+    [
+      locale,
+      isPrivacyMasked,
+      homeModules,
+      theme,
+      setLocale,
+      setThemeLocal,
+      setPrivacyMasked,
+      applyPreferences,
+    ],
   );
 
   const changePassword = useCallback(
