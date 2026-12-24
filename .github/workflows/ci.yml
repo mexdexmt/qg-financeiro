@@ -34,6 +34,7 @@ jobs:
           test ! -f dist/repositories/in-memory-m5-repository.js
           test ! -f dist/repositories/in-memory-m6-repository.js
           test ! -f dist/repositories/in-memory-m7-repository.js
+          test ! -f dist/repositories/in-memory-m8-iam-repository.js
       - run: npm test
 
   frontend-verify:

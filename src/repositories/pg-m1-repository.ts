@@ -10,6 +10,7 @@ import { createPgM4Repositories } from './pg-m4-repository';
 import { createPgM5Repositories } from './pg-m5-repository';
 import { createPgM6Repositories } from './pg-m6-repository';
 import { createPgM7Repositories } from './pg-m7-repository';
+import { createPgM8IamRepository } from './pg-m8-iam-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -328,6 +329,7 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
   const m5 = createPgM5Repositories(resolvePool);
   const m6 = createPgM6Repositories(resolvePool);
   const m7 = createPgM7Repositories(resolvePool);
+  const m8 = createPgM8IamRepository(resolvePool);
 
   return {
     cards: m2.cards,
@@ -339,6 +341,7 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
     imports: m5.imports,
     phase3a: m6,
     phase3b: m7,
+    iam: m8,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(
@@ -447,7 +450,7 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
         const result = await resolvePool().query<{
           id: string;
           email: string;
-          password_hash: string;
+          password_hash: string | null;
           display_name: string;
           token_version: number;
           created_at: Date | string;

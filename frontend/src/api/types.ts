@@ -73,11 +73,29 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface LoginResponse {
+export interface LoginSuccessResponse {
   access_token: string;
   token_type: 'Bearer';
   expires_in: number;
   user: AuthUser;
+}
+
+export type MfaChallengeMethod = 'totp' | 'email' | 'backup_code';
+
+export interface MfaRequiredResponse {
+  mfa_required: true;
+  error: 'MFA_REQUIRED';
+  mfa_challenge_token: string;
+  expires_in: number;
+  available_methods: MfaChallengeMethod[];
+}
+
+export type LoginResponse = LoginSuccessResponse | MfaRequiredResponse;
+
+export function isMfaRequiredResponse(
+  res: LoginSuccessResponse | OAuthCallbackSuccessResponse | MfaRequiredResponse,
+): res is MfaRequiredResponse {
+  return 'mfa_required' in res && res.mfa_required === true;
 }
 
 export interface WorkspacesMeResponse {
@@ -1338,3 +1356,303 @@ export const NOTE_PREVIEW_DELAY_MS = 5_000 as const;
 export const NOTE_PREVIEW_INDICATOR_DELAY_MS = 1_000 as const;
 export const WHEEL_DELTA_THRESHOLD = 30 as const;
 export const CARD_DECK_LOCK_DURATION_MS = 550 as const;
+
+// ============================================================================
+// PHASE 4 (STAGE 9): ENTERPRISE IAM — SESSIONS, STEP-UP, OAUTH, 2FA & PASSKEYS
+// ============================================================================
+
+export type OAuthProvider = 'google' | 'apple';
+export type EmailMfaPurpose = 'login_mfa' | 'step_up' | 'enable_email_mfa';
+
+export interface RefreshSessionResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+}
+
+export interface UserSessionItem {
+  id: string;
+  device_info: string;
+  ip_address: string | null;
+  created_at: string;
+  last_used_at: string;
+  expires_at: string;
+  is_current: boolean;
+}
+
+export interface ListSessionsResponse {
+  sessions: UserSessionItem[];
+}
+
+export interface RevokeSessionResponse {
+  revoked: true;
+  session_id: string;
+}
+
+export interface LogoutAllSessionsRequest {
+  except_current?: boolean;
+}
+
+export interface LogoutAllSessionsResponse {
+  revoked_count: number;
+  current_session_kept: boolean;
+}
+
+export type StepUpRequest =
+  | { method: 'password'; password: string }
+  | { method: 'totp'; code: string }
+  | { method: 'backup_code'; code: string }
+  | { method: 'email'; code: string };
+
+export interface StepUpResponse {
+  step_up_verified: true;
+  step_up_expires_in: number;
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+}
+
+export interface OAuthStartResponse {
+  provider: OAuthProvider;
+  authorization_url: string;
+  state: string;
+  expires_in: number;
+}
+
+export interface OAuthCallbackRequest {
+  code: string;
+  state: string;
+  display_name?: string;
+}
+
+export interface OAuthCallbackSuccessResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  is_new_user: boolean;
+  provider: OAuthProvider;
+  user: AuthUser;
+  default_workspace?: Workspace;
+}
+
+export type OAuthCallbackResponse = OAuthCallbackSuccessResponse | MfaRequiredResponse;
+
+export interface OAuthIdentityItem {
+  id: string;
+  provider: OAuthProvider;
+  email: string;
+  email_verified: boolean;
+  created_at: string;
+}
+
+export interface ListOAuthIdentitiesResponse {
+  identities: OAuthIdentityItem[];
+  has_password: boolean;
+  passkey_count: number;
+}
+
+export interface LinkOAuthProviderRequest {
+  code: string;
+  state: string;
+}
+
+export interface LinkOAuthProviderResponse {
+  linked: true;
+  identity: OAuthIdentityItem;
+}
+
+export interface UnlinkOAuthProviderResponse {
+  unlinked: true;
+  provider: OAuthProvider;
+}
+
+export interface MfaStatusResponse {
+  totp_enabled: boolean;
+  email_enabled: boolean;
+  email_fallback_enabled: boolean;
+  backup_codes_remaining: number;
+  totp_verified_at: string | null;
+  passkeys_count: number;
+  available_methods: MfaChallengeMethod[];
+}
+
+export interface TotpSetupResponse {
+  secret: string;
+  manual_secret: string;
+  otpauth_url: string;
+  issuer: string;
+}
+
+export interface TotpVerifySetupRequest {
+  code: string;
+}
+
+export interface TotpVerifySetupResponse {
+  enabled: true;
+  totp_enabled: true;
+  backup_codes: string[];
+}
+
+export interface DisableTotpResponse {
+  enabled: false;
+  totp_enabled: false;
+}
+
+export interface RegenerateBackupCodesResponse {
+  backup_codes: string[];
+}
+
+export interface DisableEmailMfaResponse {
+  email_enabled: false;
+}
+
+export interface SendEmailMfaCodeRequest {
+  mfa_challenge_token?: string;
+  purpose?: EmailMfaPurpose;
+}
+
+export interface SendEmailMfaCodeResponse {
+  sent: true;
+  expires_in: number;
+}
+
+export interface VerifyEmailMfaCodeRequest {
+  mfa_challenge_token?: string;
+  code: string;
+  purpose?: EmailMfaPurpose;
+}
+
+export type VerifyEmailMfaCodeResponse =
+  | LoginSuccessResponse
+  | StepUpResponse
+  | { email_enabled: true };
+
+export interface MfaChallengeRequest {
+  mfa_challenge_token?: string;
+  method: MfaChallengeMethod;
+  code: string;
+}
+
+export type MfaChallengeResponse = LoginSuccessResponse | StepUpResponse;
+
+export interface PasskeyItem {
+  id: string;
+  credential_id: string;
+  device_name: string;
+  transports: string[];
+  backed_up: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface ListPasskeysResponse {
+  passkeys: PasskeyItem[];
+}
+
+export interface PasskeyCredentialDescriptor {
+  id: string;
+  type: 'public-key';
+  transports?: string[];
+}
+
+export interface PasskeyRegistrationOptionsPayload {
+  rp: {
+    id: string;
+    name: string;
+  };
+  user: {
+    id: string;
+    name: string;
+    displayName: string;
+  };
+  challenge: string;
+  pubKeyCredParams: Array<{ type: 'public-key'; alg: number }>;
+  timeout: number;
+  attestation: AttestationConveyancePreference;
+  excludeCredentials: PasskeyCredentialDescriptor[];
+  authenticatorSelection: {
+    residentKey?: ResidentKeyRequirement;
+    userVerification?: UserVerificationRequirement;
+  };
+}
+
+export interface PasskeyRegisterOptionsResponse {
+  challenge_id: string;
+  options: PasskeyRegistrationOptionsPayload;
+}
+
+export interface WebAuthnRegistrationCredentialPayload {
+  id: string;
+  rawId: string;
+  type: 'public-key';
+  response: {
+    clientDataJSON: string;
+    attestationObject: string;
+    transports?: string[];
+  };
+}
+
+export interface PasskeyRegisterVerifyRequest {
+  challenge_id: string;
+  device_name?: string;
+  credential: WebAuthnRegistrationCredentialPayload;
+}
+
+export interface PasskeyRegisterVerifyResponse {
+  passkey: PasskeyItem;
+}
+
+export interface PasskeyLoginOptionsRequest {
+  email?: string;
+  mode?: 'login' | 'step_up';
+}
+
+export interface PasskeyLoginOptionsPayload {
+  challenge: string;
+  rpId: string;
+  timeout: number;
+  userVerification: UserVerificationRequirement;
+  allowCredentials: PasskeyCredentialDescriptor[];
+}
+
+export interface PasskeyLoginOptionsResponse {
+  challenge_id: string;
+  options: PasskeyLoginOptionsPayload;
+}
+
+export interface WebAuthnAssertionCredentialPayload {
+  id: string;
+  rawId: string;
+  type: 'public-key';
+  response: {
+    clientDataJSON: string;
+    authenticatorData: string;
+    signature: string;
+    userHandle?: string | null;
+  };
+}
+
+export interface PasskeyLoginVerifyRequest {
+  challenge_id: string;
+  mode?: 'login' | 'step_up';
+  credential: WebAuthnAssertionCredentialPayload;
+}
+
+export type PasskeyLoginVerifyResponse = LoginSuccessResponse | StepUpResponse;
+
+export interface DeletePasskeyResponse {
+  removed: true;
+  passkey_id: string;
+}
+
+export function isStepUpResponse(
+  res: LoginSuccessResponse | StepUpResponse | { email_enabled: true },
+): res is StepUpResponse {
+  return 'step_up_verified' in res && res.step_up_verified === true;
+}
+
+export function isLoginSuccessResponse(
+  res: LoginSuccessResponse | StepUpResponse | { email_enabled: true },
+): res is LoginSuccessResponse {
+  return 'user' in res && 'access_token' in res;
+}

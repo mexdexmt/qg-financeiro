@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -11,17 +12,22 @@ import {
   ApiClientError,
   api,
   setApiAccessToken,
+  setStepUpHandler,
+  setTokenUpdatedHandler,
   setUnauthorizedHandler,
 } from '../api/client';
-import type {
-  AuthUser,
-  HomeModuleConfig,
-  LoginRequest,
-  RegisterRequest,
-  UpdatePreferencesRequest,
-  UserPreferences,
-  Workspace,
+import {
+  isMfaRequiredResponse,
+  type AuthUser,
+  type HomeModuleConfig,
+  type LoginRequest,
+  type MfaRequiredResponse,
+  type RegisterRequest,
+  type UpdatePreferencesRequest,
+  type UserPreferences,
+  type Workspace,
 } from '../api/types';
+import { StepUpModal } from '../components/StepUpModal';
 import { useI18n } from '../i18n/I18nContext';
 import { usePrivacy } from './PrivacyContext';
 import { useTheme } from './ThemeContext';
@@ -104,7 +110,12 @@ interface AuthContextValue {
   homeModules: HomeModuleConfig[];
   sessionExpired: boolean;
   clearSessionNotice: () => void;
-  login: (payload: LoginRequest) => Promise<void>;
+  login: (payload: LoginRequest) => Promise<{ mfaChallenge: MfaRequiredResponse | null }>;
+  completeAuthSession: (
+    accessToken: string,
+    authUser: AuthUser,
+    preferredWorkspaceId?: string,
+  ) => Promise<void>;
   register: (payload: RegisterRequest) => Promise<void>;
   logout: (expired?: boolean) => Promise<void>;
   selectWorkspace: (workspaceId: string) => void;
@@ -129,6 +140,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isRestoring, setIsRestoring] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
 
+  // Automatic 403 STEP_UP_REQUIRED interceptor modal state
+  const [isStepUpOpen, setIsStepUpOpen] = useState(false);
+  const stepUpResolverRef = useRef<((token: string | null) => void) | null>(null);
+  const userRef = useRef<AuthUser | null>(null);
+  const activeWorkspaceIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    activeWorkspaceIdRef.current = activeWorkspaceId;
+  }, [activeWorkspaceId]);
+
   const applyPreferences = useCallback(
     (prefs: UserPreferences) => {
       if (prefs.locale === 'pt-BR' || prefs.locale === 'en-US') {
@@ -143,8 +168,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setLocale, setThemeLocal, setPrivacyMasked],
   );
 
+  const settleStepUp = useCallback((freshToken: string | null) => {
+    setIsStepUpOpen(false);
+    const resolver = stepUpResolverRef.current;
+    stepUpResolverRef.current = null;
+    resolver?.(freshToken);
+  }, []);
+
   const clearSessionState = useCallback(
     (expired = false) => {
+      if (stepUpResolverRef.current) {
+        settleStepUp(null);
+      }
       setApiAccessToken(null);
       writeStoredSession(null);
       setToken(null);
@@ -155,15 +190,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPrivacyMasked(false);
       setSessionExpired(expired);
     },
-    [setPrivacyMasked],
+    [setPrivacyMasked, settleStepUp],
   );
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       clearSessionState(true);
     });
+
+    setTokenUpdatedHandler((freshToken) => {
+      setToken(freshToken);
+      const currentUser = userRef.current;
+      if (currentUser) {
+        writeStoredSession({
+          access_token: freshToken,
+          user: currentUser,
+          active_workspace_id: activeWorkspaceIdRef.current ?? undefined,
+        });
+      }
+    });
+
+    setStepUpHandler(() => {
+      return new Promise<string | null>((resolve) => {
+        if (stepUpResolverRef.current) {
+          stepUpResolverRef.current(null);
+        }
+        stepUpResolverRef.current = resolve;
+        setIsStepUpOpen(true);
+      });
+    });
+
     return () => {
       setUnauthorizedHandler(null);
+      setTokenUpdatedHandler(null);
+      setStepUpHandler(null);
+      if (stepUpResolverRef.current) {
+        stepUpResolverRef.current(null);
+        stepUpResolverRef.current = null;
+      }
     };
   }, [clearSessionState]);
 
@@ -250,13 +314,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearSessionState, hydrateFromMe]);
 
-  const login = useCallback(
-    async (payload: LoginRequest) => {
+  const completeAuthSession = useCallback(
+    async (accessToken: string, authUser: AuthUser, preferredWorkspaceId?: string) => {
       setSessionExpired(false);
-      const loginResp = await api.login(payload);
-      setApiAccessToken(loginResp.access_token);
+      setApiAccessToken(accessToken);
       try {
-        await hydrateFromMe(loginResp.access_token, loginResp.user);
+        await hydrateFromMe(accessToken, authUser, preferredWorkspaceId);
       } catch (err) {
         setApiAccessToken(null);
         writeStoredSession(null);
@@ -264,6 +327,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     [hydrateFromMe],
+  );
+
+  const login = useCallback(
+    async (payload: LoginRequest): Promise<{ mfaChallenge: MfaRequiredResponse | null }> => {
+      setSessionExpired(false);
+      const loginResp = await api.login(payload);
+      if (isMfaRequiredResponse(loginResp)) {
+        return { mfaChallenge: loginResp };
+      }
+      await completeAuthSession(loginResp.access_token, loginResp.user);
+      return { mfaChallenge: null };
+    },
+    [completeAuthSession],
   );
 
   const register = useCallback(
@@ -441,6 +517,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sessionExpired,
         clearSessionNotice,
         login,
+        completeAuthSession,
         register,
         logout,
         selectWorkspace,
@@ -451,6 +528,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      <StepUpModal
+        isOpen={isStepUpOpen}
+        onCancel={() => settleStepUp(null)}
+        onVerified={(freshAccessToken) => settleStepUp(freshAccessToken)}
+      />
     </AuthContext.Provider>
   );
 }

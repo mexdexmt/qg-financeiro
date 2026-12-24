@@ -128,7 +128,7 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
       },
 
       async getUserPasswordHash(userId: string): Promise<UserPasswordRecord | null> {
-        const res = await resolvePool().query<{ id: string; password_hash: string }>(
+        const res = await resolvePool().query<{ id: string; password_hash: string | null }>(
           `SELECT id, password_hash
              FROM public.users
             WHERE id = $1`,
@@ -291,7 +291,7 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
       ): Promise<ChangePasswordResult> {
         return withTransaction(async (client) => {
           // Lock mutable users row before CAS check & rotation (never lock append-only audit table)
-          const userRes = await client.query<{ id: string; password_hash: string }>(
+          const userRes = await client.query<{ id: string; password_hash: string | null }>(
             `SELECT id, password_hash
                FROM public.users
               WHERE id = $1
@@ -303,7 +303,10 @@ export function createPgM4Repositories(resolvePool: () => Pool): {
           if (userRow === undefined) {
             throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
           }
-          if (userRow.password_hash !== input.expectedCurrentPasswordHash) {
+          if (
+            userRow.password_hash === null ||
+            userRow.password_hash !== input.expectedCurrentPasswordHash
+          ) {
             throw new HttpError(401, 'INVALID_CREDENTIALS', 'Current password is invalid');
           }
 

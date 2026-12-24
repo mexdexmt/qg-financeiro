@@ -10,7 +10,9 @@ import {
   SlidingWindowRateLimiter,
   type RateLimitSettings,
 } from '../middleware/rate-limit';
+import { requireStepUp, type IamSessionService } from '../middleware/step-up';
 import { hashClientIp, type ProfileRepository } from '../repositories/m4-types';
+import type { IamRepository } from '../repositories/m8-iam-types';
 import type { AuthRepository } from '../repositories/types';
 import { signAccessToken } from '../security/jwt';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../security/password';
@@ -65,6 +67,10 @@ export interface AuthRouterOptions {
   readonly preAuthIpRateLimiter: RequestHandler;
   readonly requireAuth: RequestHandler;
   readonly apiRateLimiter: RequestHandler;
+  readonly iamRepo?: IamRepository;
+  readonly iamSessionService?: IamSessionService;
+  readonly requireStepUp?: RequestHandler;
+  readonly nowProvider?: () => Date;
 }
 
 export function createAuthRouter(options: AuthRouterOptions): Router {
@@ -77,7 +83,16 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     preAuthIpRateLimiter,
     requireAuth,
     apiRateLimiter,
+    iamRepo,
+    iamSessionService,
   } = options;
+  const resolveNow = options.nowProvider ?? (() => new Date());
+  const stepUpGuard =
+    options.requireStepUp ??
+    requireStepUp(env.IAM_STEP_UP_MAX_AGE_SECONDS, {
+      ...(iamRepo !== undefined ? { iamRepo } : {}),
+      nowProvider: resolveNow,
+    });
 
   const passwordChangeLimiter = createRateLimitMiddleware([
     {
@@ -147,14 +162,28 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
         allowPublicRegistration: env.ALLOW_PUBLIC_REGISTRATION,
       });
 
-      const accessToken = signAccessToken({
-        userId: registered.user.id,
-        tokenVersion: registered.user.tokenVersion,
-        secret: env.JWT_SECRET,
-        issuer: env.JWT_ISSUER,
-        audience: env.JWT_AUDIENCE,
-        ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-      });
+      const nowSeconds = Math.floor(resolveNow().getTime() / 1_000);
+      let accessToken: string;
+      if (iamSessionService !== undefined) {
+        const issued = await iamSessionService.issueSession(req, res, {
+          userId: registered.user.id,
+          email: registered.user.email,
+          tokenVersion: registered.user.tokenVersion,
+          stepUpVerifiedAtSeconds: nowSeconds,
+        });
+        accessToken = issued.accessToken;
+      } else {
+        accessToken = signAccessToken({
+          userId: registered.user.id,
+          tokenVersion: registered.user.tokenVersion,
+          stepUpVerifiedAt: nowSeconds,
+          secret: env.JWT_SECRET,
+          issuer: env.JWT_ISSUER,
+          audience: env.JWT_AUDIENCE,
+          ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
+          nowSeconds,
+        });
+      }
 
       res.status(201).json({
         access_token: accessToken,
@@ -184,8 +213,8 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
       const payload = parseWithSchema(loginBodySchema, req.body);
       const user = await authRepo.findUserByEmail(payload.email);
 
-      if (user === null) {
-        // Equalize timing side-channel against unknown emails (BR-104)
+      if (user === null || user.passwordHash === null) {
+        // Equalize timing side-channel against unknown emails and passwordless OAuth users (BR-104)
         await verifyDummyPassword(payload.password);
         throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
       }
@@ -195,14 +224,42 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
         throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
       }
 
-      const accessToken = signAccessToken({
-        userId: user.id,
-        tokenVersion: user.tokenVersion,
-        secret: env.JWT_SECRET,
-        issuer: env.JWT_ISSUER,
-        audience: env.JWT_AUDIENCE,
-        ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-      });
+      // Stage 9 MFA Challenge handoff: do NOT issue a session or refresh cookie until MFA succeeds
+      if (iamRepo !== undefined && iamSessionService !== undefined) {
+        const mfaOverview = await iamRepo.getMfaOverview(user.id);
+        if (mfaOverview.totpEnabled || mfaOverview.emailEnabled) {
+          const challenge = await iamSessionService.issueMfaChallenge({
+            userId: user.id,
+            tokenVersion: user.tokenVersion,
+            availableMethods: mfaOverview.availableMethods,
+          });
+          res.status(200).json(challenge);
+          return;
+        }
+      }
+
+      const nowSeconds = Math.floor(resolveNow().getTime() / 1_000);
+      let accessToken: string;
+      if (iamSessionService !== undefined) {
+        const issued = await iamSessionService.issueSession(req, res, {
+          userId: user.id,
+          email: user.email,
+          tokenVersion: user.tokenVersion,
+          stepUpVerifiedAtSeconds: nowSeconds,
+        });
+        accessToken = issued.accessToken;
+      } else {
+        accessToken = signAccessToken({
+          userId: user.id,
+          tokenVersion: user.tokenVersion,
+          stepUpVerifiedAt: nowSeconds,
+          secret: env.JWT_SECRET,
+          issuer: env.JWT_ISSUER,
+          audience: env.JWT_AUDIENCE,
+          ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
+          nowSeconds,
+        });
+      }
 
       res.status(200).json({
         access_token: accessToken,
@@ -221,6 +278,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     '/password',
     preAuthIpRateLimiter,
     requireAuth,
+    stepUpGuard,
     passwordChangeLimiter,
     asyncHandler(async (req, res) => {
       if (req.auth === undefined) {
@@ -240,6 +298,10 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
       if (passwordRecord === null) {
         throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
       }
+      if (passwordRecord.passwordHash === null) {
+        await verifyDummyPassword(payload.current_password);
+        throw new HttpError(401, 'INVALID_CREDENTIALS', 'Current password is invalid');
+      }
 
       const currentMatches = await verifyPassword(
         payload.current_password,
@@ -249,22 +311,44 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
         throw new HttpError(401, 'INVALID_CREDENTIALS', 'Current password is invalid');
       }
 
+      const ipHash = hashClientIp(extractClientIp(req));
       const newPasswordHash = await hashPassword(payload.new_password);
       const updated = await profileRepo.changePasswordAndBumpTokenVersion({
         userId: req.auth.userId,
         expectedCurrentPasswordHash: passwordRecord.passwordHash,
         newPasswordHash,
-        ipHash: hashClientIp(extractClientIp(req)),
+        ipHash,
       });
 
-      const accessToken = signAccessToken({
-        userId: updated.userId,
-        tokenVersion: updated.tokenVersion,
-        secret: env.JWT_SECRET,
-        issuer: env.JWT_ISSUER,
-        audience: env.JWT_AUDIENCE,
-        ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-      });
+      const nowSeconds = Math.floor(resolveNow().getTime() / 1_000);
+      let accessToken: string;
+      if (iamRepo !== undefined && iamSessionService !== undefined) {
+        await iamRepo.revokeAllUserSessions({
+          userId: updated.userId,
+          reason: 'PASSWORD_CHANGED',
+          bumpTokenVersion: false,
+          ipHash,
+        });
+        const userRecord = await iamRepo.findUserById(updated.userId);
+        const issued = await iamSessionService.issueSession(req, res, {
+          userId: updated.userId,
+          email: userRecord?.email ?? '',
+          tokenVersion: updated.tokenVersion,
+          stepUpVerifiedAtSeconds: nowSeconds,
+        });
+        accessToken = issued.accessToken;
+      } else {
+        accessToken = signAccessToken({
+          userId: updated.userId,
+          tokenVersion: updated.tokenVersion,
+          stepUpVerifiedAt: nowSeconds,
+          secret: env.JWT_SECRET,
+          issuer: env.JWT_ISSUER,
+          audience: env.JWT_AUDIENCE,
+          ttlSeconds: env.JWT_ACCESS_TTL_SECONDS,
+          nowSeconds,
+        });
+      }
 
       res.status(200).json({
         access_token: accessToken,
@@ -288,10 +372,25 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
         parseWithSchema(logoutBodySchema, req.body);
       }
 
+      const ipHash = hashClientIp(extractClientIp(req));
+
+      if (iamRepo !== undefined && req.auth.sessionId !== null) {
+        await iamRepo.revokeSessionById({
+          sessionId: req.auth.sessionId,
+          userId: req.auth.userId,
+          reason: 'LOGOUT',
+          ipHash,
+        });
+      }
+
       await profileRepo.logoutAndBumpTokenVersion({
         userId: req.auth.userId,
-        ipHash: hashClientIp(extractClientIp(req)),
+        ipHash,
       });
+
+      if (iamSessionService !== undefined) {
+        iamSessionService.clearRefreshCookie(res);
+      }
 
       res.status(200).json({ logged_out: true });
     }),

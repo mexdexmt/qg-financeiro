@@ -15,6 +15,7 @@
     "src/repositories/in-memory-m5-repository.ts",
     "src/repositories/in-memory-m6-repository.ts",
     "src/repositories/in-memory-m7-repository.ts",
+    "src/repositories/in-memory-m8-iam-repository.ts",
     "tests/**/*.ts",
     "node_modules",
     "dist",

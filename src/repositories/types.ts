@@ -7,6 +7,7 @@ import type { ProfileRepository } from './m4-types';
 import type { FamilyRepository, ImportRepository } from './m5-types';
 import type { Phase3aRepositories } from './m6-types';
 import type { Phase3bRepositories } from './m7-types';
+import type { IamRepository } from './m8-iam-types';
 
 export * from './m2-types';
 export * from './m3-types';
@@ -14,6 +15,7 @@ export * from './m4-types';
 export * from './m5-types';
 export * from './m6-types';
 export * from './m7-types';
+export * from './m8-iam-types';
 
 export type WorkspaceType = 'PERSONAL' | 'FAMILY';
 export type WorkspaceRole = 'OWNER' | 'PARTNER' | 'VIEWER';
@@ -36,7 +38,7 @@ export type NormalSide = 'DEBIT' | 'CREDIT';
 export interface UserRecord {
   readonly id: string;
   readonly email: string;
-  readonly passwordHash: string;
+  readonly passwordHash: string | null;
   readonly displayName: string;
   readonly tokenVersion: number;
   readonly createdAt: string;
@@ -283,6 +285,7 @@ export interface M1Repositories {
   readonly imports: ImportRepository;
   readonly phase3a: Phase3aRepositories;
   readonly phase3b: Phase3bRepositories;
+  readonly iam: IamRepository;
 }
 
 // ============================================================================

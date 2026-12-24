@@ -983,6 +983,9 @@ async function startDemoServer(): Promise<void> {
     PORT: process.env['PORT'] ?? '3000',
     CORS_ORIGIN:
       process.env['CORS_ORIGIN'] ?? 'http://localhost:5173,http://127.0.0.1:5173',
+    WEBAUTHN_RP_ID: process.env['WEBAUTHN_RP_ID'] ?? 'localhost',
+    WEBAUTHN_ORIGINS:
+      process.env['WEBAUTHN_ORIGINS'] ?? 'http://localhost:5173,http://127.0.0.1:5173',
   });
 
   const { repositories } = await seedDemoRepositories();
@@ -990,6 +993,14 @@ async function startDemoServer(): Promise<void> {
     env,
     checkDb: async () => true,
     repositories,
+    mfaEmailSender: async ({ email, code, purpose }) => {
+      console.log(`[qg-financeiro:demo:mfa-email] (${purpose}) -> ${email}: code ${code}`);
+    },
+    securityAlertHook: async (event) => {
+      console.log(
+        `[qg-financeiro:demo:security-alert] NEW_DEVICE_LOGIN -> ${event.email} (${event.deviceInfo}, ${event.approxIp ?? 'unknown'})`,
+      );
+    },
     rateLimits: {
       register: { maxRequests: 60, windowMs: 60_000 },
       loginIp: { maxRequests: 60, windowMs: 60_000 },

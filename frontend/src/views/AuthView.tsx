@@ -4,17 +4,36 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Fingerprint,
   Lock,
   Moon,
   RefreshCw,
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
+import {
+  isLoginSuccessResponse,
+  isMfaRequiredResponse,
+  type MfaRequiredResponse,
+  type OAuthProvider,
+} from '../api/types';
+import { MfaChallengeModal } from '../components/MfaChallengeModal';
+import { AppleGlyph, GoogleGlyph } from '../components/OAuthProviderIcons';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useI18n } from '../i18n/I18nContext';
+import {
+  consumeOAuthCallbackFromUrl,
+  isSafeOAuthAuthorizationUrl,
+  savePendingOAuthFlow,
+} from '../lib/oauth-flow';
+import {
+  getPasskeyAssertion,
+  isPasskeySupported,
+  PasskeyBrowserError,
+} from '../lib/webauthn-browser';
 
 type AuthMode = 'login' | 'register';
 type ApiHealthState = 'checking' | 'connected' | 'offline';
@@ -48,7 +67,7 @@ const LOCAL_DEMO_CONFIG = IS_DEV
   : null;
 
 export function AuthView() {
-  const { login, register, sessionExpired, clearSessionNotice } = useAuth();
+  const { login, completeAuthSession, register, sessionExpired, clearSessionNotice } = useAuth();
   const { isDark, toggleThemeLocal } = useTheme();
   const { locale, setLocale, t, formatApiError } = useI18n();
 
@@ -58,9 +77,16 @@ export function AuthView() {
   const [displayName, setDisplayName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [oauthBusy, setOauthBusy] = useState<OAuthProvider | 'callback' | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [mfaChallenge, setMfaChallenge] = useState<MfaRequiredResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [demoFilledNotice, setDemoFilledNotice] = useState(false);
   const [apiHealth, setApiHealth] = useState<ApiHealthState>('checking');
+
+  const oauthCallbackProcessedRef = useRef(false);
+  const passkeySupported = isPasskeySupported();
+  const anyAuthBusy = submitting || oauthBusy !== null || passkeyBusy;
 
   const checkHealth = useCallback(async () => {
     setApiHealth('checking');
@@ -75,6 +101,56 @@ export function AuthView() {
   useEffect(() => {
     void checkHealth();
   }, [checkHealth]);
+
+  // Handle OAuth redirect callback (?code=...&state=...&oauth_provider=...) on mount
+  useEffect(() => {
+    if (oauthCallbackProcessedRef.current) {
+      return;
+    }
+    const callbackParams = consumeOAuthCallbackFromUrl('login');
+    if (!callbackParams) {
+      return;
+    }
+    oauthCallbackProcessedRef.current = true;
+
+    if (callbackParams.providerError || !callbackParams.code || !callbackParams.state) {
+      setErrorMsg(t.iam.oauthCancelledError);
+      return;
+    }
+
+    const { provider, code, state } = callbackParams;
+    let cancelled = false;
+
+    async function completeOAuthLogin() {
+      setOauthBusy('callback');
+      setErrorMsg(null);
+      clearSessionNotice();
+      try {
+        const res = await api.oauthCallback(provider, { code, state });
+        if (cancelled) {
+          return;
+        }
+        if (isMfaRequiredResponse(res)) {
+          setMfaChallenge(res);
+          return;
+        }
+        await completeAuthSession(res.access_token, res.user, res.default_workspace?.id);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(formatApiError(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setOauthBusy(null);
+        }
+      }
+    }
+
+    void completeOAuthLogin();
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSessionNotice, completeAuthSession, formatApiError, t.iam.oauthCancelledError]);
 
   const handleModeSwitch = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -123,7 +199,10 @@ export function AuthView() {
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await login({ email: trimmedEmail, password });
+        const result = await login({ email: trimmedEmail, password });
+        if (result.mfaChallenge) {
+          setMfaChallenge(result.mfaChallenge);
+        }
       } else {
         await register({
           email: trimmedEmail,
@@ -135,6 +214,76 @@ export function AuthView() {
       setErrorMsg(formatApiError(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleOAuthStart = async (provider: OAuthProvider) => {
+    if (anyAuthBusy) {
+      return;
+    }
+    setErrorMsg(null);
+    clearSessionNotice();
+    setOauthBusy(provider);
+    try {
+      const res = await api.startOAuth(provider, { mode: 'login' });
+      if (!isSafeOAuthAuthorizationUrl(res.authorization_url)) {
+        setErrorMsg(t.iam.oauthUnsafeRedirectError);
+        setOauthBusy(null);
+        return;
+      }
+      savePendingOAuthFlow({
+        provider,
+        mode: 'login',
+        state: res.state,
+      });
+      window.location.assign(res.authorization_url);
+    } catch (err) {
+      setErrorMsg(formatApiError(err));
+      setOauthBusy(null);
+    }
+  };
+
+  const handlePasskeySignIn = async () => {
+    if (anyAuthBusy || !passkeySupported) {
+      return;
+    }
+    setErrorMsg(null);
+    clearSessionNotice();
+    setPasskeyBusy(true);
+    try {
+      const trimmedEmail = email.trim().toLowerCase();
+      const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+      const optsRes = await api.getPasskeyLoginOptions({
+        mode: 'login',
+        ...(looksLikeEmail ? { email: trimmedEmail } : {}),
+      });
+      const assertion = await getPasskeyAssertion(optsRes.options);
+      const verifyRes = await api.verifyPasskeyLogin({
+        challenge_id: optsRes.challenge_id,
+        mode: 'login',
+        credential: assertion,
+      });
+
+      if (!isLoginSuccessResponse(verifyRes)) {
+        setErrorMsg(t.errors.unexpected);
+        return;
+      }
+
+      await completeAuthSession(verifyRes.access_token, verifyRes.user);
+    } catch (err) {
+      if (err instanceof PasskeyBrowserError) {
+        if (err.code === 'CANCELLED') {
+          setErrorMsg(t.iam.passkeyCancelled);
+        } else if (err.code === 'NOT_SUPPORTED') {
+          setErrorMsg(t.iam.passkeyNotSupported);
+        } else {
+          setErrorMsg(t.iam.passkeyGenericFailed);
+        }
+      } else {
+        setErrorMsg(formatApiError(err));
+      }
+    } finally {
+      setPasskeyBusy(false);
     }
   };
 
@@ -390,7 +539,7 @@ export function AuthView() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={anyAuthBusy}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5500] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#E64D00] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span>
@@ -405,6 +554,68 @@ export function AuthView() {
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+
+          {/* Minimalist Social Login & Passkey / Biometrics */}
+          <div className="mt-5 space-y-2.5">
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-1 border-t border-[#E2E8F0]" />
+              <span className="px-3 text-[11px] font-medium text-[#94A3B8]">
+                {t.iam.orContinueWith}
+              </span>
+              <div className="flex-1 border-t border-[#E2E8F0]" />
+            </div>
+
+            {oauthBusy === 'callback' ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6] px-3 py-2.5 text-xs font-medium text-[#9A3412]">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#FF5500]" />
+                <span>{t.iam.completingSocialLogin}</span>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={anyAuthBusy}
+                onClick={() => void handleOAuthStart('google')}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#111317] transition-colors hover:border-[#CBD5E1] hover:bg-[#F9FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <GoogleGlyph className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {oauthBusy === 'google'
+                    ? t.iam.connectingProvider(t.iam.providerGoogle)
+                    : t.iam.continueWithGoogle}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={anyAuthBusy}
+                onClick={() => void handleOAuthStart('apple')}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#111317] transition-colors hover:border-[#CBD5E1] hover:bg-[#F9FAFC] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <AppleGlyph className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {oauthBusy === 'apple'
+                    ? t.iam.connectingProvider(t.iam.providerApple)
+                    : t.iam.continueWithApple}
+                </span>
+              </button>
+            </div>
+
+            {passkeySupported ? (
+              <button
+                type="button"
+                disabled={anyAuthBusy}
+                onClick={() => void handlePasskeySignIn()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6]/60 px-3.5 py-2.5 text-xs font-semibold text-[#111317] transition-colors hover:bg-[#FFF0E6] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Fingerprint className="h-4 w-4 shrink-0 text-[#FF5500]" />
+                <span>
+                  {passkeyBusy ? t.iam.verifyingPasskey : t.iam.signInWithPasskey}
+                </span>
+              </button>
+            ) : null}
+          </div>
 
           {IS_DEV && LOCAL_DEMO_CONFIG && mode === 'login' ? (
             <div className="mt-4 border-t border-[#E2E8F0] pt-4">
@@ -426,6 +637,16 @@ export function AuthView() {
           <span>{t.auth.securityFootnote}</span>
         </div>
       </div>
+
+      {/* 2FA Challenge Modal (Login & OAuth MFA Handoff) */}
+      <MfaChallengeModal
+        challenge={mfaChallenge}
+        onClose={() => setMfaChallenge(null)}
+        onVerified={async (result) => {
+          setMfaChallenge(null);
+          await completeAuthSession(result.access_token, result.user);
+        }}
+      />
     </div>
   );
 }

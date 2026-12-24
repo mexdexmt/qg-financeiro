@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
+import { IAM_STEP_UP_MAX_AGE_SECONDS_DEFAULT } from '../domain/iam-errors';
 import { asyncHandler } from '../http/async-handler';
 import { HttpError } from '../http/errors';
 import { boundedEffectiveDateSchema, parseWithSchema, uuidSchema } from '../http/validation';
@@ -9,6 +10,7 @@ import {
   SlidingWindowRateLimiter,
   type RateLimitSettings,
 } from '../middleware/rate-limit';
+import { requireStepUp } from '../middleware/step-up';
 import { hashClientIp } from '../repositories/m4-types';
 import type { FamilyRepository } from '../repositories/m5-types';
 import { MAX_NOTE_CONTENT_LENGTH, type FamilyWizardRepository } from '../repositories/m6-types';
@@ -126,11 +128,14 @@ export interface FamiliesRouterOptions {
   readonly rateLimits: RateLimitSettings;
   readonly inviteCreateLimiter?: RequestHandler;
   readonly inviteAcceptLimiter?: RequestHandler;
+  readonly requireStepUp?: RequestHandler;
 }
 
 export function createFamiliesRouter(options: FamiliesRouterOptions): Router {
   const router = Router();
   const { familyRepo, familyWizardRepo, rateLimits } = options;
+  const stepUpGuard =
+    options.requireStepUp ?? requireStepUp(IAM_STEP_UP_MAX_AGE_SECONDS_DEFAULT);
 
   const inviteCreateLimiter =
     options.inviteCreateLimiter ??
@@ -307,6 +312,7 @@ export function createFamiliesRouter(options: FamiliesRouterOptions): Router {
 
   router.delete(
     '/:workspaceId/leave',
+    stepUpGuard,
     asyncHandler(async (req, res) => {
       if (req.auth === undefined) {
         throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');

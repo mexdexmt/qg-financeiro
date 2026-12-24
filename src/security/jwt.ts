@@ -8,6 +8,8 @@ export interface AccessTokenClaims {
   readonly iat: number;
   readonly exp: number;
   readonly jti: string;
+  readonly sid?: string;
+  readonly suat?: number;
 }
 
 export interface SignAccessTokenInput {
@@ -18,6 +20,8 @@ export interface SignAccessTokenInput {
   readonly audience: string;
   readonly ttlSeconds: number;
   readonly nowSeconds?: number;
+  readonly sessionId?: string;
+  readonly stepUpVerifiedAt?: number;
 }
 
 export interface VerifyAccessTokenOptions {
@@ -68,14 +72,24 @@ function computeHmacSha256(signingInput: string, secret: string): Buffer {
 
 /**
  * Signs a short-lived HS256 JWT access token with pinned header `{ alg: 'HS256', typ: 'JWT' }`.
+ * Optionally embeds Stage 9.2 session ID (`sid`) and Step-Up verification timestamp (`suat`).
  */
 export function signAccessToken(input: SignAccessTokenInput): string {
   const iat = input.nowSeconds ?? Math.floor(Date.now() / 1_000);
   const exp = iat + input.ttlSeconds;
   const jti = crypto.randomUUID();
 
-  const headerSegment = encodeBase64UrlJson({ alg: 'HS256', typ: 'JWT' });
-  const payloadSegment = encodeBase64UrlJson({
+  if (input.sessionId !== undefined && !UUID_REGEX.test(input.sessionId)) {
+    throw new JwtVerificationError('Invalid UUID sessionId claim');
+  }
+  if (
+    input.stepUpVerifiedAt !== undefined &&
+    (!Number.isSafeInteger(input.stepUpVerifiedAt) || input.stepUpVerifiedAt <= 0)
+  ) {
+    throw new JwtVerificationError('Invalid stepUpVerifiedAt claim');
+  }
+
+  const payload: Record<string, unknown> = {
     sub: input.userId,
     ver: input.tokenVersion,
     iss: input.issuer,
@@ -83,7 +97,16 @@ export function signAccessToken(input: SignAccessTokenInput): string {
     iat,
     exp,
     jti,
-  });
+  };
+  if (input.sessionId !== undefined) {
+    payload['sid'] = input.sessionId;
+  }
+  if (input.stepUpVerifiedAt !== undefined) {
+    payload['suat'] = input.stepUpVerifiedAt;
+  }
+
+  const headerSegment = encodeBase64UrlJson({ alg: 'HS256', typ: 'JWT' });
+  const payloadSegment = encodeBase64UrlJson(payload);
 
   const signingInput = `${headerSegment}.${payloadSegment}`;
   const signatureSegment = computeHmacSha256(signingInput, input.secret).toString('base64url');
@@ -151,6 +174,8 @@ export function verifyAccessToken(
   const exp = payload['exp'];
   const nbf = payload['nbf'];
   const jti = payload['jti'];
+  const sid = payload['sid'];
+  const suat = payload['suat'];
 
   if (typeof sub !== 'string' || !UUID_REGEX.test(sub)) {
     throw new JwtVerificationError('Missing or invalid UUID sub claim');
@@ -190,5 +215,36 @@ export function verifyAccessToken(
     }
   }
 
-  return { sub, ver, iss, aud, iat, exp, jti };
+  let validatedSid: string | undefined;
+  if (sid !== undefined) {
+    if (typeof sid !== 'string' || !UUID_REGEX.test(sid)) {
+      throw new JwtVerificationError('Invalid UUID sid claim');
+    }
+    validatedSid = sid;
+  }
+
+  let validatedSuat: number | undefined;
+  if (suat !== undefined) {
+    if (
+      typeof suat !== 'number' ||
+      !Number.isSafeInteger(suat) ||
+      suat <= 0 ||
+      suat > nowSeconds + ALLOWED_CLOCK_SKEW_SECONDS
+    ) {
+      throw new JwtVerificationError('Invalid suat claim');
+    }
+    validatedSuat = suat;
+  }
+
+  return {
+    sub,
+    ver,
+    iss,
+    aud,
+    iat,
+    exp,
+    jti,
+    ...(validatedSid !== undefined ? { sid: validatedSid } : {}),
+    ...(validatedSuat !== undefined ? { suat: validatedSuat } : {}),
+  };
 }

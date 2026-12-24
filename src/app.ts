@@ -3,6 +3,10 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import helmet from 'helmet';
 import { loadEnv, parseCorsOrigins, type Env } from './config/env';
 import { getPool } from './db/pool';
+import {
+  resolveIamRateLimitSettings,
+  type IamRateLimitOverrides,
+} from './domain/iam-errors';
 import { HttpError } from './http/errors';
 import { logger } from './logging/logger';
 import { createAuthMiddleware } from './middleware/auth';
@@ -13,10 +17,20 @@ import {
   SlidingWindowRateLimiter,
   type RateLimitOverrides,
 } from './middleware/rate-limit';
+import { createIamSessionService, requireStepUp } from './middleware/step-up';
+import type {
+  MfaEmailSender,
+  OAuthProvider,
+  SecurityAlertHook,
+} from './repositories/m8-iam-types';
 import { createPgM1Repositories } from './repositories/pg-m1-repository';
 import type { M1Repositories } from './repositories/types';
 import { createAccountsRouter } from './routes/accounts';
 import { createAuthRouter } from './routes/auth';
+import { createAuthMfaRouter } from './routes/auth-mfa';
+import { createAuthOAuthRouter } from './routes/auth-oauth';
+import { createAuthPasskeysRouter } from './routes/auth-passkeys';
+import { createAuthSessionsRouter } from './routes/auth-sessions';
 import { createBucketsRouter } from './routes/buckets';
 import { createCardsRouter } from './routes/cards';
 import { createControlRouter } from './routes/control';
@@ -29,12 +43,19 @@ import { createMeRouter } from './routes/me';
 import { createNotesRouter } from './routes/notes';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
+import { createIamCryptoService } from './security/crypto.service';
+import type { OAuthProviderClient } from './security/oauth-oidc';
 
 export interface CreateAppOptions {
   readonly env?: Env;
   readonly checkDb?: DatabaseHealthCheck;
   readonly repositories?: M1Repositories;
   readonly rateLimits?: RateLimitOverrides;
+  readonly iamRateLimits?: IamRateLimitOverrides;
+  readonly oauthProviders?: Partial<Record<OAuthProvider, OAuthProviderClient>>;
+  readonly securityAlertHook?: SecurityAlertHook;
+  readonly mfaEmailSender?: MfaEmailSender;
+  readonly nowProvider?: () => Date;
 }
 
 interface HttpBodyParserError extends Error {
@@ -99,7 +120,25 @@ export function createApp(options: CreateAppOptions = {}): Express {
       keyFn: (req) => `api:preauth:ip:${extractClientIp(req)}`,
     },
   ]);
-  const requireAuth = createAuthMiddleware({ env, authRepo: repositories.auth });
+  const iamCryptoService = createIamCryptoService(env.IAM_ENCRYPTION_KEY);
+  const iamRateLimits = resolveIamRateLimitSettings(options.iamRateLimits);
+  const iamSessionService = createIamSessionService({
+    env,
+    iamRepo: repositories.iam,
+    cryptoService: iamCryptoService,
+    securityAlertHook: options.securityAlertHook,
+    nowProvider: options.nowProvider,
+  });
+  const requireAuth = createAuthMiddleware({
+    env,
+    authRepo: repositories.auth,
+    iamRepo: repositories.iam,
+    nowProvider: options.nowProvider,
+  });
+  const stepUpGuard = requireStepUp(env.IAM_STEP_UP_MAX_AGE_SECONDS, {
+    iamRepo: repositories.iam,
+    nowProvider: options.nowProvider,
+  });
   const apiRateLimiter = createRateLimitMiddleware([
     {
       limiter: new SlidingWindowRateLimiter(rateLimits.api),
@@ -124,9 +163,73 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Public health probes (M0)
   app.use(createHealthRouter({ checkDb: options.checkDb }));
 
-  // M1/Wave 2 Authentication routes:
-  // - /register, /login: public, pre-KDF rate-limited
-  // - /password, /logout: protected by preAuthIpRateLimiter -> requireAuth (+ pre-KDF limiter on /password)
+  // Stage 9 Enterprise IAM sub-routers (9.3 OAuth/OIDC, 9.4 MFA & Passkeys, 9.2 Sessions & Step-Up)
+  // Mounted under /api/v1/auth before the base auth router so nested paths resolve deterministically.
+  app.use(
+    '/api/v1/auth/oauth',
+    createAuthOAuthRouter({
+      env,
+      iamRepo: repositories.iam,
+      authRepo: repositories.auth,
+      cryptoService: iamCryptoService,
+      issueSession: iamSessionService.issueSession,
+      issueMfaChallenge: iamSessionService.issueMfaChallenge,
+      requireAuth,
+      requireStepUp: stepUpGuard,
+      preAuthIpRateLimiter,
+      apiRateLimiter,
+      oauthProviders: options.oauthProviders,
+      rateLimits: iamRateLimits,
+    }),
+  );
+  app.use(
+    '/api/v1/auth/mfa',
+    createAuthMfaRouter({
+      env,
+      iamRepo: repositories.iam,
+      cryptoService: iamCryptoService,
+      issueSession: iamSessionService.issueSession,
+      requireAuth,
+      requireStepUp: stepUpGuard,
+      preAuthIpRateLimiter,
+      apiRateLimiter,
+      iamRateLimits,
+      mfaEmailSender: options.mfaEmailSender,
+    }),
+  );
+  app.use(
+    '/api/v1/auth/passkeys',
+    createAuthPasskeysRouter({
+      env,
+      iamRepo: repositories.iam,
+      authRepo: repositories.auth,
+      cryptoService: iamCryptoService,
+      issueSession: iamSessionService.issueSession,
+      requireAuth,
+      requireStepUp: stepUpGuard,
+      preAuthIpRateLimiter,
+      apiRateLimiter,
+      iamRateLimits,
+    }),
+  );
+  app.use(
+    '/api/v1/auth',
+    createAuthSessionsRouter({
+      env,
+      iamRepo: repositories.iam,
+      cryptoService: iamCryptoService,
+      sessionService: iamSessionService,
+      preAuthIpRateLimiter,
+      requireAuth,
+      apiRateLimiter,
+      iamRateLimits: options.iamRateLimits,
+      nowProvider: options.nowProvider,
+    }),
+  );
+
+  // M1/Wave 2/Stage 9.2 Authentication routes:
+  // - /register, /login: public, pre-KDF rate-limited, issues session + HttpOnly refresh cookie
+  // - /password, /logout: protected by preAuthIpRateLimiter -> requireAuth (+ Step-Up on /password)
   app.use(
     '/api/v1/auth',
     createAuthRouter({
@@ -137,6 +240,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
       preAuthIpRateLimiter,
       requireAuth,
       apiRateLimiter,
+      iamRepo: repositories.iam,
+      iamSessionService,
+      requireStepUp: stepUpGuard,
+      nowProvider: options.nowProvider,
     }),
   );
 
@@ -187,6 +294,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       rateLimits,
       inviteCreateLimiter: sharedInviteCreateLimiter,
       inviteAcceptLimiter: sharedInviteAcceptLimiter,
+      requireStepUp: stepUpGuard,
     }),
   );
   app.use(

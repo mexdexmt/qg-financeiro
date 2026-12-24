@@ -18,6 +18,7 @@ const VALID_PROD_ENV: Readonly<NodeJS.ProcessEnv> = {
   CORS_ORIGIN: 'https://app.qgfinanceiro.com',
   JWT_SECRET: 'K9#mP2$vL8@nQ5!xR7%tW4^yB6&zC3*fH1',
   JWT_ACCESS_TTL: '15m',
+  IAM_ENCRYPTION_KEY: '7c4e91b2a8f5036d2e4a7c9b1f0e3d5a8b6c4e2f1a9d7c5b3e0f8a6d4c2b1e9f',
 };
 
 function expectZodPathFailure(fn: () => unknown, expectedField: string): void {

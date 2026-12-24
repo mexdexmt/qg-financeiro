@@ -32,7 +32,10 @@ import type {
   CreditExitPlanResponse,
   DeleteGoalResponse,
   DeleteNoteResponse,
+  DeletePasskeyResponse,
   DeleteRecurringCashflowResponse,
+  DisableEmailMfaResponse,
+  DisableTotpResponse,
   GetCardInvoicesResponse,
   GetMeResponse,
   HealthResponse,
@@ -42,6 +45,8 @@ import type {
   LeaveFamilyResponse,
   LedgerDirection,
   LedgerTransaction,
+  LinkOAuthProviderRequest,
+  LinkOAuthProviderResponse,
   ListAccountsResponse,
   ListBucketsResponse,
   ListCardInstallmentsResponse,
@@ -51,14 +56,33 @@ import type {
   ListImportBatchesResponse,
   ListNotesParams,
   ListNotesResponse,
+  ListOAuthIdentitiesResponse,
+  ListPasskeysResponse,
   ListRecurringCashflowsResponse,
+  ListSessionsResponse,
   ListTransactionsResponse,
   ListWorkspaceInvitesResponse,
   ListWorkspaceMembersResponse,
   LoginRequest,
   LoginResponse,
+  LogoutAllSessionsRequest,
+  LogoutAllSessionsResponse,
   LogoutResponse,
+  MfaChallengeRequest,
+  MfaChallengeResponse,
+  MfaStatusResponse,
   NoteItem,
+  OAuthCallbackRequest,
+  OAuthCallbackResponse,
+  OAuthProvider,
+  OAuthStartResponse,
+  PasskeyLoginOptionsRequest,
+  PasskeyLoginOptionsResponse,
+  PasskeyLoginVerifyRequest,
+  PasskeyLoginVerifyResponse,
+  PasskeyRegisterOptionsResponse,
+  PasskeyRegisterVerifyRequest,
+  PasskeyRegisterVerifyResponse,
   PayStatementRequest,
   PayStatementResponse,
   PreviewSplitRequest,
@@ -68,16 +92,27 @@ import type {
   PutContainmentPlanRequest,
   PutCreditExitPlanRequest,
   RecurringCashflowItem,
+  RefreshSessionResponse,
+  RegenerateBackupCodesResponse,
   RegisterRequest,
   RegisterResponse,
   ReplaceBucketsRequest,
+  RevokeSessionResponse,
   RevokeWorkspaceInviteResponse,
   RevokeWorkspaceMemberResponse,
   SavingsGoalItem,
+  SendEmailMfaCodeRequest,
+  SendEmailMfaCodeResponse,
   SimulateYieldRequest,
   SimulateYieldResponse,
   StatementStatus,
+  StepUpRequest,
+  StepUpResponse,
+  TotpSetupResponse,
+  TotpVerifySetupRequest,
+  TotpVerifySetupResponse,
   TransactionMetadataResponse,
+  UnlinkOAuthProviderResponse,
   UpdateAccountRequest,
   UpdateCardAppearanceRequest,
   UpdateCardAppearanceResponse,
@@ -90,6 +125,8 @@ import type {
   UpdateWorkspaceMemberRoleRequest,
   UpdateWorkspaceMemberRoleResponse,
   UserPreferencesResponse,
+  VerifyEmailMfaCodeRequest,
+  VerifyEmailMfaCodeResponse,
   Visibility,
   WorkspacesMeResponse,
 } from './types';
@@ -126,6 +163,11 @@ const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 let activeAccessToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+let stepUpHandler: (() => Promise<string | null>) | null = null;
+let tokenUpdatedHandler: ((token: string) => void) | null = null;
+
+let refreshInFlight: Promise<string | null> | null = null;
+let stepUpInFlight: Promise<string | null> | null = null;
 
 export function setApiAccessToken(token: string | null): void {
   activeAccessToken = token;
@@ -133,6 +175,107 @@ export function setApiAccessToken(token: string | null): void {
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
+}
+
+export function setStepUpHandler(handler: (() => Promise<string | null>) | null): void {
+  stepUpHandler = handler;
+}
+
+export function setTokenUpdatedHandler(handler: ((token: string) => void) | null): void {
+  tokenUpdatedHandler = handler;
+}
+
+const NON_LOGOUT_401_CODES = new Set<string>([
+  'INVALID_CREDENTIALS',
+  'INVALID_MFA_CODE',
+  'MFA_CHALLENGE_EXPIRED',
+  'PASSKEY_VERIFICATION_FAILED',
+  'PASSKEY_CHALLENGE_EXPIRED',
+]);
+
+function isExcludedFromSilentRefresh(path: string): boolean {
+  const pathname = path.split('?')[0] ?? path;
+  return (
+    pathname === '/api/v1/auth/login' ||
+    pathname === '/api/v1/auth/register' ||
+    pathname === '/api/v1/auth/refresh' ||
+    pathname === '/api/v1/auth/step-up' ||
+    pathname.startsWith('/api/v1/auth/mfa/') ||
+    pathname.startsWith('/api/v1/auth/oauth/') ||
+    pathname.startsWith('/api/v1/auth/passkeys/login/')
+  );
+}
+
+async function performSingleFlightRefresh(): Promise<string | null> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async (): Promise<string | null> => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({}),
+        credentials: 'include',
+        cache: 'no-store',
+      });
+
+      if (!res.ok) {
+        return null;
+      }
+
+      const contentType = res.headers.get('Content-Type') ?? '';
+      if (!contentType.includes('application/json')) {
+        return null;
+      }
+
+      const data = (await res.json()) as Partial<RefreshSessionResponse>;
+      if (typeof data.access_token === 'string' && data.access_token.length > 0) {
+        setApiAccessToken(data.access_token);
+        tokenUpdatedHandler?.(data.access_token);
+        return data.access_token;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+async function performSingleFlightStepUp(): Promise<string | null> {
+  if (!stepUpHandler) {
+    return null;
+  }
+  if (stepUpInFlight) {
+    return stepUpInFlight;
+  }
+
+  const handler = stepUpHandler;
+  stepUpInFlight = (async (): Promise<string | null> => {
+    try {
+      const freshToken = await handler();
+      if (typeof freshToken === 'string' && freshToken.length > 0) {
+        setApiAccessToken(freshToken);
+        tokenUpdatedHandler?.(freshToken);
+        return freshToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      stepUpInFlight = null;
+    }
+  })();
+
+  return stepUpInFlight;
 }
 
 export function generateIdempotencyKey(): string {
@@ -164,10 +307,20 @@ interface InternalRequestOptions {
   body?: unknown;
   auth?: boolean;
   idempotencyKey?: string;
+  retriedRefresh?: boolean;
+  retriedStepUp?: boolean;
 }
 
 async function request<T>(options: InternalRequestOptions): Promise<RequestResult<T>> {
-  const { method, path, body, auth = true, idempotencyKey } = options;
+  const {
+    method,
+    path,
+    body,
+    auth = true,
+    idempotencyKey,
+    retriedRefresh = false,
+    retriedStepUp = false,
+  } = options;
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -191,7 +344,7 @@ async function request<T>(options: InternalRequestOptions): Promise<RequestResul
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      credentials: 'omit',
+      credentials: 'include',
       cache: 'no-store',
     });
   } catch {
@@ -223,7 +376,46 @@ async function request<T>(options: InternalRequestOptions): Promise<RequestResul
       parsedBody && typeof parsedBody === 'object' ? (parsedBody as Partial<ApiErrorEnvelope>) : {};
     const code = typeof envelope.error === 'string' ? envelope.error : `HTTP_${response.status}`;
 
-    if (response.status === 401 && auth && unauthorizedHandler && code !== 'INVALID_CREDENTIALS') {
+    // Single-flight silent refresh on 401 UNAUTHORIZED (excluding auth challenge/login paths)
+    if (
+      response.status === 401 &&
+      auth &&
+      !retriedRefresh &&
+      code === 'UNAUTHORIZED' &&
+      !isExcludedFromSilentRefresh(path)
+    ) {
+      const refreshedToken = await performSingleFlightRefresh();
+      if (refreshedToken) {
+        return request<T>({
+          ...options,
+          retriedRefresh: true,
+        });
+      }
+    }
+
+    // Automatic 403 STEP_UP_REQUIRED interceptor: prompt Step-Up modal & transparently replay once
+    if (
+      response.status === 403 &&
+      code === 'STEP_UP_REQUIRED' &&
+      auth &&
+      !retriedStepUp &&
+      stepUpHandler
+    ) {
+      const freshToken = await performSingleFlightStepUp();
+      if (freshToken) {
+        return request<T>({
+          ...options,
+          retriedStepUp: true,
+        });
+      }
+    }
+
+    if (
+      response.status === 401 &&
+      auth &&
+      unauthorizedHandler &&
+      !NON_LOGOUT_401_CODES.has(code)
+    ) {
       unauthorizedHandler();
     }
 
@@ -984,6 +1176,271 @@ export const api = {
       method: 'PUT',
       path: '/api/v1/cards/credit-exit-plan',
       body: payload,
+    });
+    return res.data;
+  },
+
+  // ============================================================================
+  // PHASE 4 (STAGE 9): IAM — SESSIONS, STEP-UP, OAUTH, 2FA (TOTP/EMAIL) & PASSKEYS
+  // ============================================================================
+
+  // Stage 9.2: Sessions & Step-Up
+  refreshSession: async (): Promise<RefreshSessionResponse> => {
+    const res = await request<RefreshSessionResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/refresh',
+      body: {},
+      auth: false,
+    });
+    return res.data;
+  },
+
+  listSessions: async (): Promise<ListSessionsResponse> => {
+    const res = await request<ListSessionsResponse>({
+      method: 'GET',
+      path: '/api/v1/auth/sessions',
+    });
+    return res.data;
+  },
+
+  revokeSession: async (sessionId: string): Promise<RevokeSessionResponse> => {
+    const res = await request<RevokeSessionResponse>({
+      method: 'DELETE',
+      path: `/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`,
+    });
+    return res.data;
+  },
+
+  logoutAllSessions: async (
+    payload: LogoutAllSessionsRequest = {},
+  ): Promise<LogoutAllSessionsResponse> => {
+    const res = await request<LogoutAllSessionsResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/logout-all',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  verifyStepUp: async (payload: StepUpRequest): Promise<StepUpResponse> => {
+    const res = await request<StepUpResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/step-up',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  // Stage 9.3: OAuth 2.0 / OIDC (Google & Apple)
+  startOAuth: async (
+    provider: OAuthProvider,
+    params: { mode?: 'login' | 'link'; redirect_uri?: string } = {},
+  ): Promise<OAuthStartResponse> => {
+    const mode = params.mode ?? 'login';
+    const qs = buildQuery({
+      mode,
+      redirect_uri: params.redirect_uri,
+    });
+    const res = await request<OAuthStartResponse>({
+      method: 'GET',
+      path: `/api/v1/auth/oauth/${encodeURIComponent(provider)}/start${qs}`,
+      auth: mode === 'link',
+    });
+    return res.data;
+  },
+
+  oauthCallback: async (
+    provider: OAuthProvider,
+    payload: OAuthCallbackRequest,
+  ): Promise<OAuthCallbackResponse> => {
+    const res = await request<OAuthCallbackResponse>({
+      method: 'POST',
+      path: `/api/v1/auth/oauth/${encodeURIComponent(provider)}/callback`,
+      body: payload,
+      auth: false,
+    });
+    return res.data;
+  },
+
+  listOAuthIdentities: async (): Promise<ListOAuthIdentitiesResponse> => {
+    const res = await request<ListOAuthIdentitiesResponse>({
+      method: 'GET',
+      path: '/api/v1/auth/oauth/identities',
+    });
+    return res.data;
+  },
+
+  linkOAuthProvider: async (
+    provider: OAuthProvider,
+    payload: LinkOAuthProviderRequest,
+  ): Promise<LinkOAuthProviderResponse> => {
+    const res = await request<LinkOAuthProviderResponse>({
+      method: 'POST',
+      path: `/api/v1/auth/oauth/${encodeURIComponent(provider)}/link`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  unlinkOAuthProvider: async (provider: OAuthProvider): Promise<UnlinkOAuthProviderResponse> => {
+    const res = await request<UnlinkOAuthProviderResponse>({
+      method: 'DELETE',
+      path: `/api/v1/auth/oauth/${encodeURIComponent(provider)}/unlink`,
+    });
+    return res.data;
+  },
+
+  // Stage 9.4: MFA (TOTP, Backup Codes, Email Magic Code)
+  getMfaStatus: async (): Promise<MfaStatusResponse> => {
+    const res = await request<MfaStatusResponse>({
+      method: 'GET',
+      path: '/api/v1/auth/mfa/status',
+    });
+    return res.data;
+  },
+
+  setupTotp: async (): Promise<TotpSetupResponse> => {
+    const res = await request<TotpSetupResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/mfa/totp/setup',
+      body: {},
+    });
+    return res.data;
+  },
+
+  verifyTotpSetup: async (payload: TotpVerifySetupRequest): Promise<TotpVerifySetupResponse> => {
+    const res = await request<TotpVerifySetupResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/mfa/totp/verify',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  disableTotp: async (): Promise<DisableTotpResponse> => {
+    const res = await request<DisableTotpResponse>({
+      method: 'DELETE',
+      path: '/api/v1/auth/mfa/totp',
+    });
+    return res.data;
+  },
+
+  regenerateBackupCodes: async (): Promise<RegenerateBackupCodesResponse> => {
+    const res = await request<RegenerateBackupCodesResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/mfa/backup-codes/regenerate',
+      body: {},
+    });
+    return res.data;
+  },
+
+  verifyMfaChallenge: async (payload: MfaChallengeRequest): Promise<MfaChallengeResponse> => {
+    const isLoginChallenge =
+      typeof payload.mfa_challenge_token === 'string' && payload.mfa_challenge_token.length > 0;
+    const res = await request<MfaChallengeResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/mfa/challenge',
+      body: payload,
+      auth: !isLoginChallenge,
+    });
+    return res.data;
+  },
+
+  sendEmailMfaCode: async (
+    payload: SendEmailMfaCodeRequest = {},
+  ): Promise<SendEmailMfaCodeResponse> => {
+    const isLoginChallenge =
+      typeof payload.mfa_challenge_token === 'string' && payload.mfa_challenge_token.length > 0;
+    const res = await request<SendEmailMfaCodeResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/mfa/email/send',
+      body: payload,
+      auth: !isLoginChallenge,
+    });
+    return res.data;
+  },
+
+  verifyEmailMfaCode: async (
+    payload: VerifyEmailMfaCodeRequest,
+  ): Promise<VerifyEmailMfaCodeResponse> => {
+    const isLoginChallenge =
+      typeof payload.mfa_challenge_token === 'string' && payload.mfa_challenge_token.length > 0;
+    const res = await request<VerifyEmailMfaCodeResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/mfa/email/verify',
+      body: payload,
+      auth: !isLoginChallenge,
+    });
+    return res.data;
+  },
+
+  disableEmailMfa: async (): Promise<DisableEmailMfaResponse> => {
+    const res = await request<DisableEmailMfaResponse>({
+      method: 'DELETE',
+      path: '/api/v1/auth/mfa/email',
+    });
+    return res.data;
+  },
+
+  // Stage 9.4: Passkeys (WebAuthn / FIDO2)
+  getPasskeyRegisterOptions: async (): Promise<PasskeyRegisterOptionsResponse> => {
+    const res = await request<PasskeyRegisterOptionsResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/passkeys/register/options',
+      body: {},
+    });
+    return res.data;
+  },
+
+  verifyPasskeyRegister: async (
+    payload: PasskeyRegisterVerifyRequest,
+  ): Promise<PasskeyRegisterVerifyResponse> => {
+    const res = await request<PasskeyRegisterVerifyResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/passkeys/register/verify',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  getPasskeyLoginOptions: async (
+    payload: PasskeyLoginOptionsRequest = {},
+  ): Promise<PasskeyLoginOptionsResponse> => {
+    const isStepUp = payload.mode === 'step_up';
+    const res = await request<PasskeyLoginOptionsResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/passkeys/login/options',
+      body: payload,
+      auth: isStepUp,
+    });
+    return res.data;
+  },
+
+  verifyPasskeyLogin: async (
+    payload: PasskeyLoginVerifyRequest,
+  ): Promise<PasskeyLoginVerifyResponse> => {
+    const isStepUp = payload.mode === 'step_up';
+    const res = await request<PasskeyLoginVerifyResponse>({
+      method: 'POST',
+      path: '/api/v1/auth/passkeys/login/verify',
+      body: payload,
+      auth: isStepUp,
+    });
+    return res.data;
+  },
+
+  listPasskeys: async (): Promise<ListPasskeysResponse> => {
+    const res = await request<ListPasskeysResponse>({
+      method: 'GET',
+      path: '/api/v1/auth/passkeys',
+    });
+    return res.data;
+  },
+
+  deletePasskey: async (passkeyId: string): Promise<DeletePasskeyResponse> => {
+    const res = await request<DeletePasskeyResponse>({
+      method: 'DELETE',
+      path: `/api/v1/auth/passkeys/${encodeURIComponent(passkeyId)}`,
     });
     return res.data;
   },

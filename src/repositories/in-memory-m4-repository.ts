@@ -26,7 +26,7 @@ import type { MembershipStatus, WorkspaceRole, WorkspaceSummary, WorkspaceType }
 export interface InMemoryM4MutableUser {
   readonly id: string;
   readonly email: string;
-  passwordHash: string;
+  passwordHash: string | null;
   displayName: string;
   tokenVersion: number;
   readonly createdAt: string;

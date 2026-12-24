@@ -37,6 +37,7 @@ import type { Locale } from '../i18n/types';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { FamilyWizardModal } from './FamilyWizardModal';
 import { FamilyWorkspaceModal } from './FamilyWorkspaceModal';
+import { SecuritySettingsSection } from './SecuritySettingsSection';
 
 export interface ProfileDrawerProps {
   isOpen: boolean;
@@ -110,6 +111,7 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [leavingFamily, setLeavingFamily] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
   // Sync draft state when opening drawer, and purge sensitive tokens/inputs immediately on close
   useEffect(() => {
@@ -151,7 +153,8 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
     return () => cancelAnimationFrame(frame);
   }, [isOpen, user?.display_name]);
 
-  const anyChildModalOpen = showFamilyModal || showFamilyWizard || showLeaveConfirm;
+  const anyChildModalOpen =
+    showFamilyModal || showFamilyWizard || showLeaveConfirm || securityModalOpen;
 
   // Escape key & focus trap while open + return focus to avatar button on close
   useEffect(() => {
@@ -420,7 +423,7 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-drawer-heading"
-        className="qg-drawer-enter flex h-full w-full flex-col border-l border-[#E2E8F0] bg-white shadow-2xl sm:max-w-[380px]"
+        className="qg-drawer-enter flex h-full w-full flex-col border-l border-[#E2E8F0] bg-white shadow-2xl sm:max-w-[400px]"
       >
         {/* Drawer Header Bar */}
         <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
@@ -1109,6 +1112,17 @@ export function ProfileDrawer({ isOpen, onClose, triggerRef }: ProfileDrawerProp
                 </form>
               ) : null}
             </div>
+          </section>
+
+          <hr className="border-[#E2E8F0]" />
+
+          {/* BLOCK 3.5 — ENTERPRISE IAM SECURITY (2FA, PASSKEYS, OAUTH, SESSIONS) */}
+          <section>
+            <SecuritySettingsSection
+              isDrawerOpen={isOpen}
+              onModalOpenChange={setSecurityModalOpen}
+              onCloseDrawer={onClose}
+            />
           </section>
         </div>
 

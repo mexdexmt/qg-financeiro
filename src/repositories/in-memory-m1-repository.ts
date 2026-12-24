@@ -9,6 +9,7 @@ import { createInMemoryM4Repositories } from './in-memory-m4-repository';
 import { createInMemoryM5Repositories } from './in-memory-m5-repository';
 import { createInMemoryM6Repositories } from './in-memory-m6-repository';
 import { createInMemoryM7Repositories } from './in-memory-m7-repository';
+import { createInMemoryM8IamRepository } from './in-memory-m8-iam-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -58,7 +59,7 @@ interface StoredMembership {
 }
 
 interface MutableUser extends UserRecord {
-  passwordHash: string;
+  passwordHash: string | null;
   displayName: string;
   tokenVersion: number;
 }
@@ -232,6 +233,14 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     appendAuditLog: m4.appendAuditLog,
   });
 
+  const m8 = createInMemoryM8IamRepository({
+    usersById,
+    userIdsByLowerEmail,
+    workspacesById,
+    membershipsByKey,
+    appendAuditLog: m4.appendAuditLog,
+  });
+
   return {
     cards: m2.cards,
     forecast: m2.forecast,
@@ -242,6 +251,7 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     imports: m5.imports,
     phase3a: m6.phase3a,
     phase3b: m7,
+    iam: m8,
     setCardArchived: m2.setCardArchived,
     getSecurityAuditLogs: m4.getSecurityAuditLogs,
     setInviteExpiresAt: m5.setInviteExpiresAt,

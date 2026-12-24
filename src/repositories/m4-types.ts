@@ -51,7 +51,25 @@ export type SecurityAuditAction =
   | 'CARD_APPEARANCE_UPDATED'
   | 'CONTAINMENT_PLAN_UPDATED'
   | 'CREDIT_EXIT_PLAN_UPDATED'
-  | 'ACCOUNT_UPDATED';
+  | 'ACCOUNT_UPDATED'
+  | 'SESSION_CREATED'
+  | 'SESSION_REFRESHED'
+  | 'SESSION_REVOKED'
+  | 'TOKEN_REUSE_DETECTED'
+  | 'NEW_DEVICE_LOGIN_ALERT'
+  | 'STEP_UP_VERIFIED'
+  | 'OAUTH_LINKED'
+  | 'OAUTH_UNLINKED'
+  | 'OAUTH_LOGIN'
+  | 'MFA_TOTP_ENABLED'
+  | 'MFA_TOTP_DISABLED'
+  | 'MFA_CHALLENGE_PASSED'
+  | 'MFA_CHALLENGE_FAILED'
+  | 'MFA_BACKUP_CODE_USED'
+  | 'MFA_EMAIL_CODE_SENT'
+  | 'PASSKEY_REGISTERED'
+  | 'PASSKEY_LOGIN'
+  | 'PASSKEY_REMOVED';
 
 export interface SecurityAuditLogRecord {
   readonly id: string;
@@ -70,7 +88,7 @@ export interface UserProfileRecord {
 
 export interface UserPasswordRecord {
   readonly id: string;
-  readonly passwordHash: string;
+  readonly passwordHash: string | null;
 }
 
 export interface UserPreferencesRecord {
