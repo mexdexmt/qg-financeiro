@@ -25,6 +25,7 @@ import { ConfirmDeleteModal } from '../../components/ConfirmDeleteModal';
 import { MoneyAmount } from '../../components/MoneyAmount';
 import { useI18n } from '../../i18n/I18nContext';
 import { LEDGER_CATEGORIES, getCategoryLabel } from '../../lib/categories';
+import { TransactionCollaborationSection } from './FamilyReviewInboxPanel';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -105,6 +106,7 @@ export interface TransactionDetailDrawerProps {
   onMetadataUpdated: (meta: TransactionMetadataResponse) => void;
   onNotesCountChanged: (transactionId: string, count: number) => void;
   onRequestReversal: (tx: LedgerTransaction) => void;
+  onCollaborationChanged?: () => void;
 }
 
 export function TransactionDetailDrawer({
@@ -117,6 +119,7 @@ export function TransactionDetailDrawer({
   onMetadataUpdated,
   onNotesCountChanged,
   onRequestReversal,
+  onCollaborationChanged,
 }: TransactionDetailDrawerProps) {
   const { locale, t, formatDate, formatApiError } = useI18n();
   const drawerRef = useRef<HTMLDivElement | null>(null);
@@ -692,6 +695,16 @@ export function TransactionDetailDrawer({
               </p>
             </form>
           </section>
+
+          <hr className="border-[#E2E8F0]" />
+
+          {/* Phase 12A: Collaborative Family Review & Inline Transaction Comments */}
+          <TransactionCollaborationSection
+            transaction={transaction}
+            workspace={workspace}
+            canWrite={canWrite}
+            onReviewUpdated={onCollaborationChanged}
+          />
 
           <hr className="border-[#E2E8F0]" />
 

@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   StickyNote,
   Tag,
   Trash2,
@@ -30,19 +31,25 @@ import {
 import { api } from '../api/client';
 import type {
   Account,
+  NoteDriftAlert,
   NoteHorizon,
   NoteItem,
   NoteSourceType,
   NotesFacets,
+  ResolvedNoteMetric,
 } from '../api/types';
 import { Badge } from '../components/Badge';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { getCategoryLabel } from '../lib/categories';
-import { countChecklistStats, resolveNoteFormat } from '../lib/noteDocument';
+import {
+  countChecklistStats,
+  hasLiveMetricTokens,
+  resolveNoteFormat,
+} from '../lib/noteDocument';
 import { NoteEditorModal, type NoteEditorState } from './notes/NoteEditorModal';
-import { NotePreviewTriggerCard } from './notes/NotePreviewCard';
+import { NoteDocumentRenderer, NotePreviewTriggerCard } from './notes/NotePreviewCard';
 
 type ScopeToggle = 'personal' | 'family' | 'both';
 
@@ -90,6 +97,55 @@ export function NotesPlansView() {
   // Upper block: 1 / 5 / 10 year plans
   const [planNotes, setPlanNotes] = useState<NoteItem[]>([]);
   const [loadingPlans, setLoadingPlans] = useState(true);
+  const [planLiveMetricsByNoteId, setPlanLiveMetricsByNoteId] = useState<
+    Record<
+      string,
+      { metrics: Record<string, ResolvedNoteMetric>; alerts: NoteDriftAlert[] }
+    >
+  >({});
+
+  useEffect(() => {
+    const livingPlans = planNotes.filter((p) => hasLiveMetricTokens(p.content));
+    if (livingPlans.length === 0) {
+      setPlanLiveMetricsByNoteId({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      livingPlans.map(async (plan) => {
+        try {
+          const res = await api.resolveNoteMetrics({
+            workspace_id: plan.workspace_id,
+            scope: plan.scope,
+            content: plan.content,
+          });
+          const map: Record<string, ResolvedNoteMetric> = {};
+          for (const m of res.metrics) {
+            map[m.token] = m;
+          }
+          return [plan.id, { metrics: map, alerts: res.stale_alerts }] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((entries) => {
+      if (!cancelled) {
+        const next: Record<
+          string,
+          { metrics: Record<string, ResolvedNoteMetric>; alerts: NoteDriftAlert[] }
+        > = {};
+        for (const entry of entries) {
+          if (entry !== null) {
+            next[entry[0]] = entry[1];
+          }
+        }
+        setPlanLiveMetricsByNoteId(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [planNotes]);
 
   // Lower block: Faceted Notes Center
   const [notes, setNotes] = useState<NoteItem[]>([]);
@@ -721,6 +777,12 @@ export function NotesPlansView() {
                                     </span>
                                   </Badge>
                                 ) : null}
+                                {hasLiveMetricTokens(plan.content) ? (
+                                  <Badge tone="warm">
+                                    <Sparkles className="h-2.5 w-2.5" />
+                                    <span>{t.livingNotes.liveChipBadge}</span>
+                                  </Badge>
+                                ) : null}
                               </div>
                             </div>
 
@@ -753,9 +815,20 @@ export function NotesPlansView() {
                             ) : null}
                           </div>
 
-                          <p className="mt-2 line-clamp-4 whitespace-pre-line text-xs leading-relaxed text-[#475569]">
-                            {plan.content}
-                          </p>
+                          {hasLiveMetricTokens(plan.content) ? (
+                            <div className="mt-2 max-h-36 overflow-hidden">
+                              <NoteDocumentRenderer
+                                content={plan.content}
+                                compact
+                                resolvedMetrics={planLiveMetricsByNoteId[plan.id]?.metrics}
+                                staleAlerts={planLiveMetricsByNoteId[plan.id]?.alerts}
+                              />
+                            </div>
+                          ) : (
+                            <p className="mt-2 line-clamp-4 whitespace-pre-line text-xs leading-relaxed text-[#475569]">
+                              {plan.content}
+                            </p>
+                          )}
 
                           <p className="font-num mt-2.5 text-[10px] text-[#94A3B8]">
                             {formatDate(plan.note_date)} ·{' '}

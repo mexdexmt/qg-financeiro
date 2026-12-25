@@ -23,6 +23,7 @@ import type {
   OpenFinanceProvider,
   OpenFinanceRevokeReason,
   OpenFinanceSyncEventStatus,
+  OwnershipFilter,
   ProactiveAlertSeverity,
   SafeToSpendStatus,
   StatementContainmentStatus,
@@ -30,6 +31,8 @@ import type {
   StatementStatus,
   SubscriptionCadence,
   SubscriptionStatus,
+  TransactionReactionTag,
+  TransactionReviewStatus,
   TransactionRuleDirectionFilter,
   TransactionRuleMatchField,
   TransactionRuleMatchOperator,
@@ -1989,5 +1992,81 @@ export interface TranslationDictionary {
       legendNetSavings: string;
       legendDeficit: string;
     };
+  };
+
+  // Phase 7A (Stage 12A): Living Financial Notes & Family Collaborative Review Inbox
+  livingNotes: {
+    insertMetricBtn: string;
+    insertMetricTitle: string;
+    insertMetricHint: string;
+    searchPlaceholder: string;
+    tabAll: string;
+    tabNetworth: string;
+    tabAccounts: string;
+    tabBuckets: string;
+    tabGoals: string;
+    tabCards: string;
+    emptyCatalog: string;
+    loadingMetrics: string;
+    restrictedChipLabel: string;
+    chipTargetPrefix: Record<'account' | 'bucket' | 'goal' | 'card' | 'networth', string>;
+    liveChipBadge: string;
+    liveTokenCount: (count: number) => string;
+    staleAlertsTitle: string;
+    alertBucketDrift: (label: string, driftPct: string) => string;
+    alertCardPressure: (label: string, utilPct: string) => string;
+    alertGoalBehind: (label: string, progressPct: string) => string;
+    backlinksTitle: string;
+    backlinksCount: (count: number) => string;
+    backlinksEmpty: string;
+    openNotesCta: string;
+  };
+
+  familyInbox: {
+    ownershipLabel: string;
+    ownershipOptions: Record<OwnershipFilter, string>;
+    inboxToggleLabel: string;
+    inboxBadgeCount: (count: number) => string;
+    inboxTitle: string;
+    inboxSubtitle: string;
+    statusAll: string;
+    statusLabels: Record<TransactionReviewStatus, string>;
+    summaryNeedsReview: string;
+    summaryFlagged: string;
+    summaryReviewed: string;
+    summaryCommented: string;
+    quickConfirmCta: string;
+    quickFlagCta: string;
+    quickReopenCta: string;
+    bulkConfirmCta: (count: number) => string;
+    bulkConfirmingCta: string;
+    selectAllVisible: string;
+    emptyInboxTitle: string;
+    emptyInboxBody: string;
+    overviewBannerTitle: string;
+    overviewBannerCounts: (needsReview: number, flagged: number) => string;
+    overviewBannerCta: string;
+    drawerSectionTitle: string;
+    drawerStatusLabel: string;
+    drawerAssigneeLabel: string;
+    drawerAssigneeNone: string;
+    drawerReviewedBy: (name: string, dateText: string) => string;
+    commentsHeading: (count: number) => string;
+    commentsEmpty: string;
+    commentPlaceholder: string;
+    reactionLabel: string;
+    reactionNone: string;
+    reactionTags: Record<TransactionReactionTag, string>;
+    autoFlagLabel: string;
+    postCommentCta: string;
+    postingCommentCta: string;
+    deleteCommentTitle: string;
+    deleteCommentBody: string;
+    deleteCommentCta: string;
+    reviewUpdatedToast: string;
+    bulkUpdatedToast: (count: number) => string;
+    commentPostedToast: string;
+    commentDeletedToast: string;
+    ownerBadge: (name: string) => string;
   };
 }

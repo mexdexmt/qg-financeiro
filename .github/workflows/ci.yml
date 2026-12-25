@@ -37,6 +37,7 @@ jobs:
           test ! -f dist/repositories/in-memory-m8-iam-repository.js
           test ! -f dist/repositories/in-memory-m9-open-finance-repository.js
           test ! -f dist/repositories/in-memory-m10-reconciliation-repository.js
+          test ! -f dist/repositories/in-memory-m11-collaboration-repository.js
       - run: npm test
 
   frontend-verify:

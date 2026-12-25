@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { OWNERSHIP_FILTERS } from '../domain/family-collaboration';
 import { asyncHandler } from '../http/async-handler';
 import { HttpError } from '../http/errors';
 import { boundedEffectiveDateSchema, parseWithSchema, uuidSchema } from '../http/validation';
@@ -14,6 +15,7 @@ const MAX_SINGLE_ENTRY_CENTS = 10_000_000_000_000;
 const IDEMPOTENCY_KEY_REGEX = /^[!-~]{1,128}$/;
 
 const visibilitySchema = z.enum(['PRIVATE', 'SHARED']);
+const ownershipSchema = z.enum(OWNERSHIP_FILTERS);
 const ledgerDirectionSchema = z.enum(['inflow', 'outflow', 'transfer']);
 
 const ledgerEntryInputSchema = z
@@ -58,6 +60,7 @@ const listTransactionsQuerySchema = z
     from_date: boundedEffectiveDateSchema.optional(),
     to_date: boundedEffectiveDateSchema.optional(),
     visibility: visibilitySchema.optional(),
+    ownership: ownershipSchema.optional(),
     direction: ledgerDirectionSchema.optional(),
     limit: nonNegativeIntString
       .refine((v) => v >= 1 && v <= 100, 'limit must be between 1 and 100')
@@ -137,6 +140,7 @@ export function createTransactionsRouter(options: TransactionsRouterOptions): Ro
         fromDate: query.from_date,
         toDate: query.to_date,
         visibility: query.visibility,
+        ownership: query.ownership,
         direction: query.direction,
         limit: query.limit ?? 20,
         offset: query.offset ?? 0,

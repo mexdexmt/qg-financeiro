@@ -9,7 +9,9 @@ import type { Phase3aRepositories } from './m6-types';
 import type { Phase3bRepositories } from './m7-types';
 import type { IamRepository } from './m8-iam-types';
 import type { OpenFinanceRepository } from './m9-open-finance-types';
+import type { OwnershipFilter } from '../domain/family-collaboration';
 import type { ReconciliationRepository } from './m10-reconciliation-types';
+import type { CollaborationRepository } from './m11-collaboration-types';
 
 export * from './m2-types';
 export * from './m3-types';
@@ -227,6 +229,7 @@ export interface ListVisibleTransactionsInput {
   readonly fromDate?: string;
   readonly toDate?: string;
   readonly visibility?: Visibility;
+  readonly ownership?: OwnershipFilter;
   readonly direction?: LedgerDirection;
   readonly limit: number;
   readonly offset: number;
@@ -292,6 +295,7 @@ export interface M1Repositories {
   readonly iam: IamRepository;
   readonly openFinance: OpenFinanceRepository;
   readonly reconciliation: ReconciliationRepository;
+  readonly collaboration: CollaborationRepository;
 }
 
 // ============================================================================

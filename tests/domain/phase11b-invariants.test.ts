@@ -866,13 +866,16 @@ describe('Phase 6B / Stage 11B Domain & Migration Invariants (INV-1151..INV-1155
       expect([...extractedActions].sort()).toEqual([...ALL_53_AUDIT_ACTIONS].sort());
 
       // Cross-check TypeScript SecurityAuditAction union in src/repositories/m4-types.ts
+      // (superset-safe so future additive migrations like Phase 12A+ keep Migration 013 checks green)
       const tsUnionMatch = /export type SecurityAuditAction =([\s\S]*?);/m.exec(m4TypesSource);
       expect(tsUnionMatch).not.toBeNull();
       const tsActions = [...(tsUnionMatch?.[1] ?? '').matchAll(/'([A-Z0-9_]+)'/g)].map(
         (m) => m[1],
       );
-      expect(tsActions).toHaveLength(53);
-      expect([...tsActions].sort()).toEqual([...ALL_53_AUDIT_ACTIONS].sort());
+      expect(tsActions.length).toBeGreaterThanOrEqual(53);
+      for (const action of ALL_53_AUDIT_ACTIONS) {
+        expect(tsActions).toContain(action);
+      }
     });
 
     it('grants ONLY SELECT, INSERT, UPDATE on payday_rules & payday_sort_suggestions to qg_app with ZERO DELETE/TRUNCATE/ALL', () => {

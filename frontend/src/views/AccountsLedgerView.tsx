@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   Filter,
   GripVertical,
+  Inbox,
   Landmark,
   Layers,
   NotebookPen,
@@ -26,6 +27,7 @@ import type {
   AccountBalanceResponse,
   AccountType,
   LedgerTransaction,
+  OwnershipFilter,
   StatementImportBatchSummary,
   TransactionMetadataResponse,
   Visibility,
@@ -37,6 +39,10 @@ import { useI18n } from '../i18n/I18nContext';
 import { LEDGER_CATEGORIES, getCategoryLabel } from '../lib/categories';
 import { computePercentInt } from '../lib/money';
 import { AccountEditOverlay } from './ledger/AccountEditOverlay';
+import {
+  FamilyReviewInboxPanel,
+  OwnershipFilterPills,
+} from './ledger/FamilyReviewInboxPanel';
 import { ImportStatementModal } from './ledger/ImportStatementModal';
 import { NewAccountModal } from './ledger/NewAccountModal';
 import { PostTransactionModal } from './ledger/PostTransactionModal';
@@ -74,11 +80,15 @@ export function AccountsLedgerView() {
 
   // Filters
   const [visibilityFilter, setVisibilityFilter] = useState<'ALL' | Visibility>('ALL');
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('all');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'inflow' | 'outflow'>('ALL');
   const [accountFilterId, setAccountFilterId] = useState<string>('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [offset, setOffset] = useState(0);
+  const [showReviewInbox, setShowReviewInbox] = useState(false);
+  const [inboxPendingCount, setInboxPendingCount] = useState(0);
+  const [inboxRefreshTick, setInboxRefreshTick] = useState(0);
 
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingLedger, setLoadingLedger] = useState(true);
@@ -144,6 +154,7 @@ export function AccountsLedgerView() {
         workspace_id: activeWorkspace.id,
         account_id: accountFilterId || undefined,
         visibility: visibilityFilter === 'ALL' ? undefined : visibilityFilter,
+        ownership: ownershipFilter === 'all' ? undefined : ownershipFilter,
         direction: directionFilter === 'ALL' ? undefined : directionFilter,
         from_date: fromDate || undefined,
         to_date: toDate || undefined,
@@ -161,6 +172,7 @@ export function AccountsLedgerView() {
     activeWorkspace,
     accountFilterId,
     visibilityFilter,
+    ownershipFilter,
     directionFilter,
     fromDate,
     toDate,
@@ -168,6 +180,34 @@ export function AccountsLedgerView() {
     formatApiError,
     t.ledger.errDateRange,
   ]);
+
+  const loadInboxCount = useCallback(async () => {
+    if (!activeWorkspace) {
+      return;
+    }
+    try {
+      const res = await api.listReviewInbox({
+        workspace_id: activeWorkspace.id,
+        status: 'ALL',
+        ownership: ownershipFilter,
+        limit: 1,
+        offset: 0,
+      });
+      setInboxPendingCount(res.summary.needs_review_count + res.summary.flagged_count);
+    } catch {
+      // Keep inbox counter quiet on transient failure
+    }
+  }, [activeWorkspace, ownershipFilter]);
+
+  useEffect(() => {
+    void loadInboxCount();
+  }, [loadInboxCount, inboxRefreshTick]);
+
+  useEffect(() => {
+    if (activeWorkspace?.type !== 'FAMILY' && ownershipFilter !== 'all') {
+      setOwnershipFilter('all');
+    }
+  }, [activeWorkspace?.type, ownershipFilter]);
 
   const loadImportBatches = useCallback(async () => {
     if (!activeWorkspace) {
@@ -649,6 +689,55 @@ export function AccountsLedgerView() {
           </div>
         )}
       </section>
+
+      {/* Phase 12A: Collaborative Review Inbox & Family Perspective Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {activeWorkspace.type === 'FAMILY' ? (
+          <OwnershipFilterPills
+            value={ownershipFilter}
+            onChange={(next) => {
+              setOwnershipFilter(next);
+              setOffset(0);
+            }}
+          />
+        ) : (
+          <div />
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowReviewInbox((v) => !v)}
+          aria-pressed={showReviewInbox}
+          className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+            showReviewInbox
+              ? 'border-[#FF5500] bg-[#FF5500] text-white shadow-xs'
+              : 'border-[#FFD8BF] bg-[#FFF8F3] text-[#D9480F] hover:bg-[#FFF0E6]'
+          }`}
+        >
+          <Inbox className="h-3.5 w-3.5" />
+          <span>{t.familyInbox.inboxToggleLabel}</span>
+          {inboxPendingCount > 0 ? (
+            <span
+              className={`font-num rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                showReviewInbox ? 'bg-white/20 text-white' : 'bg-[#FF5500] text-white'
+              }`}
+            >
+              {t.familyInbox.inboxBadgeCount(inboxPendingCount)}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {showReviewInbox ? (
+        <FamilyReviewInboxPanel
+          workspaceId={activeWorkspace.id}
+          canWrite={canWrite}
+          ownership={ownershipFilter}
+          refreshTick={inboxRefreshTick}
+          onSelectTransaction={(txId) => setSelectedTxId(txId)}
+          onReviewChanged={() => setInboxRefreshTick((v) => v + 1)}
+        />
+      ) : null}
 
       {/* Activity History Table */}
       <section className="qg-card rounded-2xl p-5">
@@ -1276,6 +1365,7 @@ export function AccountsLedgerView() {
         accountById={accountById}
         onMetadataUpdated={handleMetadataUpdated}
         onNotesCountChanged={handleNotesCountChanged}
+        onCollaborationChanged={() => setInboxRefreshTick((v) => v + 1)}
         onRequestReversal={(tx) => {
           setReversalTarget(tx);
           setShowPostTxModal(true);

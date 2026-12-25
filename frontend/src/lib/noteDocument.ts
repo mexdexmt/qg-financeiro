@@ -8,6 +8,55 @@ export type NoteDocumentBlock =
   | { kind: 'paragraph'; text: string; lineIndex: number }
   | { kind: 'spacer'; lineIndex: number };
 
+export type InlineNoteSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'metric'; rawToken: string; canonicalToken: string };
+
+const INLINE_METRIC_TOKEN_RE =
+  /\{\{(networth|(?:account|bucket|goal|card):[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\}\}/g;
+
+/**
+ * Pure React Zero-XSS inline splitter for Phase 12A Living Financial Notes.
+ * Splits plain text into escaped text runs and canonical `{{entity:uuid}}` / `{{networth}}` chips.
+ */
+export function parseInlineMetricSegments(text: string): InlineNoteSegment[] {
+  if (!text.includes('{{')) {
+    return [{ kind: 'text', text }];
+  }
+
+  const segments: InlineNoteSegment[] = [];
+  INLINE_METRIC_TOKEN_RE.lastIndex = 0;
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = INLINE_METRIC_TOKEN_RE.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      segments.push({ kind: 'text', text: text.slice(lastIdx, match.index) });
+    }
+    const rawToken = match[0];
+    const inner = (match[1] ?? '').toLowerCase();
+    segments.push({
+      kind: 'metric',
+      rawToken,
+      canonicalToken: `{{${inner}}}`,
+    });
+    lastIdx = match.index + rawToken.length;
+  }
+
+  if (lastIdx < text.length) {
+    segments.push({ kind: 'text', text: text.slice(lastIdx) });
+  }
+  return segments.length > 0 ? segments : [{ kind: 'text', text }];
+}
+
+export function hasLiveMetricTokens(content: string): boolean {
+  if (!content.includes('{{')) {
+    return false;
+  }
+  INLINE_METRIC_TOKEN_RE.lastIndex = 0;
+  return INLINE_METRIC_TOKEN_RE.test(content);
+}
+
 /**
  * Resolves effective note format following Spec 08 BR-803:
  * defaults to 'document' for strategic plans, otherwise 'sticky'.

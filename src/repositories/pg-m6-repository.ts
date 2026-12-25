@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { withTransaction } from '../db/pool';
+import { parseLiveMetricTokens } from '../domain/living-notes';
 import { BASIS_POINTS_TOTAL } from '../domain/money';
 import {
   FAMILY_PRESET_50_20_22_8,
@@ -41,6 +42,38 @@ import type { Visibility, WorkspaceRole, WorkspaceType } from './types';
 
 function toIsoTimestamp(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+async function syncNoteReferencesInTx(
+  client: PoolClient,
+  noteId: string,
+  workspaceId: string,
+  content: string,
+): Promise<void> {
+  // Soft-deactivate prior links first (ZERO SQL DELETE — qg_app least-privilege compliant)
+  await client.query(
+    `UPDATE public.financial_note_references
+        SET is_active = false,
+            updated_at = now()
+      WHERE note_id = $1
+        AND is_active = true`,
+    [noteId],
+  );
+
+  const tokens = parseLiveMetricTokens(content);
+  for (const token of tokens) {
+    await client.query(
+      `INSERT INTO public.financial_note_references (
+         note_id, workspace_id, target_type, target_id, target_key, is_active
+       )
+       VALUES ($1, $2, $3, $4, $5, true)
+       ON CONFLICT (note_id, target_type, target_key)
+       DO UPDATE SET
+         is_active = true,
+         updated_at = now()`,
+      [noteId, workspaceId, token.targetType, token.targetId, token.targetKey],
+    );
+  }
 }
 
 interface RawNoteRow {
@@ -911,6 +944,8 @@ export function createPgM6Repositories(resolvePool: () => Pool): Phase3aReposito
             throw new HttpError(500, 'INTERNAL_SERVER_ERROR', 'Failed to create note');
           }
 
+          await syncNoteReferencesInTx(client, createdId, input.workspaceId, input.content);
+
           await client.query(
             `INSERT INTO public.security_audit_logs (user_id, action, ip_hash)
              VALUES ($1, 'NOTE_CREATED', $2)`,
@@ -1041,6 +1076,10 @@ export function createPgM6Repositories(resolvePool: () => Pool): Phase3aReposito
             params,
           );
 
+          if (input.content !== undefined) {
+            await syncNoteReferencesInTx(client, existing.id, existing.workspace_id, input.content);
+          }
+
           return queryHydratedNoteById(client, existing.id);
         }, resolvePool());
       },
@@ -1119,6 +1158,15 @@ export function createPgM6Repositories(resolvePool: () => Pool): Phase3aReposito
                 SET is_active = false,
                     updated_at = now()
               WHERE id = $1`,
+            [existing.id],
+          );
+
+          await client.query(
+            `UPDATE public.financial_note_references
+                SET is_active = false,
+                    updated_at = now()
+              WHERE note_id = $1
+                AND is_active = true`,
             [existing.id],
           );
 

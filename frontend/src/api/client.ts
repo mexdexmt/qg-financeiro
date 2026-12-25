@@ -12,6 +12,8 @@ import type {
   ApplySplitResponse,
   ApplyTransactionRulesRequest,
   ApplyTransactionRulesResponse,
+  BulkUpdateTransactionReviewsRequest,
+  BulkUpdateTransactionReviewsResponse,
   CardPurchaseResponse,
   CashflowForecastResponse,
   CashFlowSankeyResponse,
@@ -36,6 +38,8 @@ import type {
   CreateGoalRequest,
   CreateNoteRequest,
   CreateRecurringCashflowRequest,
+  CreateTransactionCommentRequest,
+  CreateTransactionCommentResponse,
   CreateTransactionRequest,
   CreateTransactionRuleRequest,
   CreateWorkspaceInviteRequest,
@@ -45,12 +49,14 @@ import type {
   DeleteNoteResponse,
   DeletePasskeyResponse,
   DeleteRecurringCashflowResponse,
+  DeleteTransactionCommentResponse,
   DeleteTransactionRuleResponse,
   DisableEmailMfaResponse,
   DisableTotpResponse,
   DismissPaydaySuggestionResponse,
   GetCardInvoicesResponse,
   GetMeResponse,
+  GetNoteMetricCatalogResponse,
   HealthResponse,
   InstallmentPlanStatus,
   JoinFamilyRequest,
@@ -69,6 +75,7 @@ import type {
   ListGoalsResponse,
   ListImportBatchesResponse,
   ListInternalTransfersResponse,
+  ListNoteBacklinksResponse,
   ListNotesParams,
   ListNotesResponse,
   ListOAuthIdentitiesResponse,
@@ -78,6 +85,8 @@ import type {
   ListPasskeysResponse,
   ListPaydaySuggestionsResponse,
   ListRecurringCashflowsResponse,
+  ListReviewInboxResponse,
+  ListTransactionCommentsResponse,
   ListSessionsResponse,
   ListSubscriptionsResponse,
   ListTransactionRulesResponse,
@@ -166,6 +175,14 @@ import type {
   UserPreferencesResponse,
   VerifyEmailMfaCodeRequest,
   VerifyEmailMfaCodeResponse,
+  NoteMetricTargetType,
+  NoteScope,
+  OwnershipFilter,
+  ResolveNoteMetricsRequest,
+  ResolveNoteMetricsResponse,
+  TransactionReviewStatus,
+  UpsertTransactionReviewRequest,
+  UpsertTransactionReviewResponse,
   Visibility,
   WorkspacesMeResponse,
 } from './types';
@@ -576,6 +593,7 @@ export const api = {
     from_date?: string;
     to_date?: string;
     visibility?: Visibility;
+    ownership?: OwnershipFilter;
     direction?: LedgerDirection;
     limit?: number;
     offset?: number;
@@ -586,6 +604,7 @@ export const api = {
       from_date: params.from_date,
       to_date: params.to_date,
       visibility: params.visibility,
+      ownership: params.ownership,
       direction: params.direction,
       limit: params.limit,
       offset: params.offset,
@@ -1837,6 +1856,130 @@ export const api = {
       method: 'POST',
       path: `/api/v1/cards/${encodeURIComponent(cardId)}/statements/${encodeURIComponent(statementId)}/simulate-payment`,
       body: payload,
+    });
+    return res.data;
+  },
+
+  // ============================================================================
+  // PHASE 7A (STAGE 12A): LIVING FINANCIAL NOTES & FAMILY COLLABORATIVE INBOX
+  // ============================================================================
+
+  getNoteMetricCatalog: async (params: {
+    workspace_id: string;
+    scope?: NoteScope;
+  }): Promise<GetNoteMetricCatalogResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      scope: params.scope,
+    });
+    const res = await request<GetNoteMetricCatalogResponse>({
+      method: 'GET',
+      path: `/api/v1/notes/metric-catalog${qs}`,
+    });
+    return res.data;
+  },
+
+  resolveNoteMetrics: async (
+    payload: ResolveNoteMetricsRequest,
+  ): Promise<ResolveNoteMetricsResponse> => {
+    const res = await request<ResolveNoteMetricsResponse>({
+      method: 'POST',
+      path: '/api/v1/notes/resolve-metrics',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listNoteBacklinks: async (params: {
+    workspace_id: string;
+    target_type: NoteMetricTargetType;
+    target_id?: string;
+  }): Promise<ListNoteBacklinksResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      target_type: params.target_type,
+      target_id: params.target_id,
+    });
+    const res = await request<ListNoteBacklinksResponse>({
+      method: 'GET',
+      path: `/api/v1/notes/backlinks${qs}`,
+    });
+    return res.data;
+  },
+
+  listReviewInbox: async (params: {
+    workspace_id: string;
+    status?: 'ALL' | TransactionReviewStatus;
+    ownership?: OwnershipFilter;
+    limit?: number;
+    offset?: number;
+  }): Promise<ListReviewInboxResponse> => {
+    const qs = buildQuery({
+      workspace_id: params.workspace_id,
+      status: params.status,
+      ownership: params.ownership,
+      limit: params.limit,
+      offset: params.offset,
+    });
+    const res = await request<ListReviewInboxResponse>({
+      method: 'GET',
+      path: `/api/v1/collaboration/review-inbox${qs}`,
+    });
+    return res.data;
+  },
+
+  upsertTransactionReview: async (
+    transactionId: string,
+    payload: UpsertTransactionReviewRequest,
+  ): Promise<UpsertTransactionReviewResponse> => {
+    const res = await request<UpsertTransactionReviewResponse>({
+      method: 'PUT',
+      path: `/api/v1/collaboration/transactions/${encodeURIComponent(transactionId)}/review`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  bulkUpdateTransactionReviews: async (
+    payload: BulkUpdateTransactionReviewsRequest,
+  ): Promise<BulkUpdateTransactionReviewsResponse> => {
+    const res = await request<BulkUpdateTransactionReviewsResponse>({
+      method: 'POST',
+      path: '/api/v1/collaboration/transactions/bulk-review',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listTransactionComments: async (
+    transactionId: string,
+  ): Promise<ListTransactionCommentsResponse> => {
+    const res = await request<ListTransactionCommentsResponse>({
+      method: 'GET',
+      path: `/api/v1/collaboration/transactions/${encodeURIComponent(transactionId)}/comments`,
+    });
+    return res.data;
+  },
+
+  createTransactionComment: async (
+    transactionId: string,
+    payload: CreateTransactionCommentRequest,
+  ): Promise<CreateTransactionCommentResponse> => {
+    const res = await request<CreateTransactionCommentResponse>({
+      method: 'POST',
+      path: `/api/v1/collaboration/transactions/${encodeURIComponent(transactionId)}/comments`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  deleteTransactionComment: async (
+    transactionId: string,
+    commentId: string,
+  ): Promise<DeleteTransactionCommentResponse> => {
+    const res = await request<DeleteTransactionCommentResponse>({
+      method: 'DELETE',
+      path: `/api/v1/collaboration/transactions/${encodeURIComponent(transactionId)}/comments/${encodeURIComponent(commentId)}`,
     });
     return res.data;
   },

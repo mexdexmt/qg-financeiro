@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   CreditCard,
+  Inbox,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -30,6 +31,7 @@ import type {
   ListPaydaySuggestionsResponse,
   PaydaySuggestionItem,
   ReconciliationOverviewResponse,
+  ReviewInboxSummary,
 } from '../api/types';
 import { Badge, VisibilityBadge } from '../components/Badge';
 import { CardDeck } from '../components/CardDeck';
@@ -82,6 +84,7 @@ export function OverviewView({
   const [reconciliationOverview, setReconciliationOverview] =
     useState<ReconciliationOverviewResponse | null>(null);
   const [paydayData, setPaydayData] = useState<ListPaydaySuggestionsResponse | null>(null);
+  const [reviewInboxSummary, setReviewInboxSummary] = useState<ReviewInboxSummary | null>(null);
   const [activePaydaySuggestion, setActivePaydaySuggestion] =
     useState<PaydaySuggestionItem | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -111,6 +114,7 @@ export function OverviewView({
         goalsRes,
         reconRes,
         paydayRes,
+        inboxRes,
       ] = await Promise.all([
         api.listAccounts({ workspace_id: activeWorkspace.id }),
         api.listCards({ workspace_id: activeWorkspace.id }),
@@ -120,6 +124,16 @@ export function OverviewView({
         api.listGoals({ workspace_id: activeWorkspace.id }),
         api.getReconciliationOverview(activeWorkspace.id).catch(() => null),
         api.listPaydaySuggestions(activeWorkspace.id).catch(() => null),
+        activeWorkspace.type === 'FAMILY'
+          ? api
+              .listReviewInbox({
+                workspace_id: activeWorkspace.id,
+                status: 'ALL',
+                limit: 1,
+                offset: 0,
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
 
       setAccounts(accountsRes.accounts);
@@ -133,6 +147,7 @@ export function OverviewView({
       setRecentTransactions(txRes.transactions);
       setBucketsData(bucketsRes);
       setGoalsData(goalsRes);
+      setReviewInboxSummary(inboxRes?.summary ?? null);
       setReconciliationOverview(reconRes);
       setPaydayData(paydayRes);
 
@@ -772,6 +787,39 @@ export function OverviewView({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
+      ) : null}
+
+      {/* Phase 7A: Family Collaborative Review Inbox Strip (renders in FAMILY workspaces when items need review) */}
+      {activeWorkspace.type === 'FAMILY' &&
+      reviewInboxSummary &&
+      reviewInboxSummary.needs_review_count + reviewInboxSummary.flagged_count > 0 ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FFD8BF] bg-[#FFF8F3] px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5500] text-white shadow-xs">
+              <Inbox className="h-4.5 w-4.5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold text-[#111317]">
+                {t.familyInbox.overviewBannerTitle}
+              </p>
+              <p className="text-xs text-[#475569]">
+                {t.familyInbox.overviewBannerCounts(
+                  reviewInboxSummary.needs_review_count,
+                  reviewInboxSummary.flagged_count,
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('ledger')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#E04B00]"
+          >
+            <span>{t.familyInbox.overviewBannerCta}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </section>
       ) : null}
 
       {/* Phase 6B: Contextual Salary Sorter Banner (renders ONLY when a PENDING salary deposit exists) */}

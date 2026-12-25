@@ -2367,3 +2367,234 @@ export interface SimulateStatementPaymentResponse {
   estimated_exit_months_delta: number;
   risk_zone: StatementPaymentRiskZone;
 }
+
+// ============================================================================
+// PHASE 7A (STAGE 12A): LIVING FINANCIAL NOTES & FAMILY COLLABORATIVE INBOX
+// ============================================================================
+
+export type NoteMetricTargetType = 'account' | 'bucket' | 'goal' | 'card' | 'networth';
+export type ResolvedNoteMetricStatus = 'RESOLVED' | 'RESTRICTED';
+export type ResolvedNoteMetricHealth = 'OK' | 'WARNING' | 'CRITICAL' | 'NEUTRAL';
+export type NoteDriftAlertCode =
+  | 'BUCKET_NEGATIVE_DRIFT'
+  | 'CARD_CEILING_PRESSURE'
+  | 'GOAL_BEHIND_PACE';
+export type NoteDriftAlertSeverity = 'WARNING' | 'CRITICAL';
+
+export interface NoteMetricCatalogItem {
+  token: string;
+  target_type: NoteMetricTargetType;
+  target_id: string | null;
+  label: string;
+  subtitle: string | null;
+  currency: string;
+  primary_cents: number;
+  ratio_bps: number | null;
+  visibility: Visibility;
+}
+
+export interface GetNoteMetricCatalogResponse {
+  workspace_id: string;
+  currency: string;
+  scope: NoteScope;
+  networth: NoteMetricCatalogItem;
+  accounts: NoteMetricCatalogItem[];
+  buckets: NoteMetricCatalogItem[];
+  goals: NoteMetricCatalogItem[];
+  cards: NoteMetricCatalogItem[];
+}
+
+export interface ResolvedNoteMetric {
+  token: string;
+  target_type: NoteMetricTargetType;
+  target_id: string | null;
+  status: ResolvedNoteMetricStatus;
+  label: string | null;
+  currency: string | null;
+  primary_cents: number | null;
+  secondary_cents: number | null;
+  ratio_bps: number | null;
+  target_bps: number | null;
+  drift_bps: number | null;
+  health: ResolvedNoteMetricHealth;
+  subtitle: string | null;
+}
+
+export interface NoteDriftAlert {
+  code: NoteDriftAlertCode;
+  severity: NoteDriftAlertSeverity;
+  token: string;
+  target_type: NoteMetricTargetType;
+  target_id: string | null;
+  label: string;
+  metric_bps: number;
+  amount_cents: number | null;
+  currency: string | null;
+}
+
+export interface ResolveNoteMetricsRequest {
+  workspace_id: string;
+  scope?: NoteScope;
+  content: string;
+}
+
+export interface ResolveNoteMetricsResponse {
+  workspace_id: string;
+  currency: string;
+  metrics: ResolvedNoteMetric[];
+  stale_alerts: NoteDriftAlert[];
+}
+
+export interface NoteBacklinkItem {
+  id: string;
+  workspace_id: string;
+  title: string;
+  scope: NoteScope;
+  source_type: NoteSourceType;
+  horizon: NoteHorizon | null;
+  note_date: string;
+  author_display_name: string;
+  updated_at: string;
+}
+
+export interface ListNoteBacklinksResponse {
+  workspace_id: string;
+  target_type: NoteMetricTargetType;
+  target_id: string | null;
+  backlinks: NoteBacklinkItem[];
+}
+
+export type TransactionReviewStatus = 'NEEDS_REVIEW' | 'REVIEWED' | 'FLAGGED';
+export type TransactionReactionTag =
+  | 'CONFIRMED'
+  | 'QUESTION'
+  | 'SPLIT_50_50'
+  | 'PERSONAL_EXPENSE'
+  | 'HOUSEHOLD_EXPENSE';
+export type OwnershipFilter = 'all' | 'mine' | 'partner' | 'shared';
+
+export interface WorkspaceMemberPreview {
+  user_id: string;
+  display_name: string;
+  role: WorkspaceRole;
+}
+
+export interface ReviewInboxSummary {
+  needs_review_count: number;
+  flagged_count: number;
+  reviewed_count: number;
+  commented_count: number;
+}
+
+export interface ReviewInboxItem {
+  transaction_id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  owner_display_name: string;
+  visibility: Visibility;
+  currency: string;
+  effective_date: string;
+  description: string;
+  custom_description: string | null;
+  category: string | null;
+  counterparty: string | null;
+  direction: LedgerDirection;
+  amount_cents: number;
+  review_status: TransactionReviewStatus;
+  assigned_to_user_id: string | null;
+  assigned_to_display_name: string | null;
+  reviewed_by_user_id: string | null;
+  reviewed_by_display_name: string | null;
+  reviewed_at: string | null;
+  note_hint: string | null;
+  comments_count: number;
+  latest_reaction_tag: TransactionReactionTag | null;
+}
+
+export interface ListReviewInboxResponse {
+  workspace_id: string;
+  summary: ReviewInboxSummary;
+  members: WorkspaceMemberPreview[];
+  items: ReviewInboxItem[];
+  pagination: {
+    limit: number;
+    offset: number;
+    total: number;
+    has_more: boolean;
+  };
+}
+
+export interface TransactionReview {
+  transaction_id: string;
+  workspace_id: string;
+  review_status: TransactionReviewStatus;
+  assigned_to_user_id: string | null;
+  assigned_to_display_name: string | null;
+  reviewed_by_user_id: string | null;
+  reviewed_by_display_name: string | null;
+  reviewed_at: string | null;
+  note_hint: string | null;
+  updated_at: string;
+}
+
+export interface UpsertTransactionReviewRequest {
+  workspace_id: string;
+  review_status: TransactionReviewStatus;
+  assigned_to_user_id?: string | null;
+  note_hint?: string | null;
+}
+
+export interface UpsertTransactionReviewResponse {
+  review: TransactionReview;
+}
+
+export interface BulkUpdateTransactionReviewsRequest {
+  workspace_id: string;
+  transaction_ids: string[];
+  review_status: TransactionReviewStatus;
+}
+
+export interface BulkUpdateTransactionReviewsResponse {
+  workspace_id: string;
+  review_status: TransactionReviewStatus;
+  updated_count: number;
+  transaction_ids: string[];
+}
+
+export interface TransactionComment {
+  id: string;
+  transaction_id: string;
+  workspace_id: string;
+  author_user_id: string;
+  author_display_name: string;
+  body: string;
+  reaction_tag: TransactionReactionTag | null;
+  created_at: string;
+  updated_at: string;
+  can_delete: boolean;
+}
+
+export interface ListTransactionCommentsResponse {
+  transaction_id: string;
+  workspace_id: string;
+  review: TransactionReview;
+  comments: TransactionComment[];
+}
+
+export interface CreateTransactionCommentRequest {
+  workspace_id: string;
+  body: string;
+  reaction_tag?: TransactionReactionTag | null;
+  auto_flag_on_question?: boolean;
+}
+
+export interface CreateTransactionCommentResponse {
+  comment: TransactionComment;
+  review: TransactionReview;
+}
+
+export interface DeleteTransactionCommentResponse {
+  deleted: true;
+  comment_id: string;
+  transaction_id: string;
+}

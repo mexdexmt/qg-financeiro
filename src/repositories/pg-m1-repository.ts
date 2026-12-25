@@ -13,6 +13,7 @@ import { createPgM7Repositories } from './pg-m7-repository';
 import { createPgM8IamRepository } from './pg-m8-iam-repository';
 import { createPgM9OpenFinanceRepository } from './pg-m9-open-finance-repository';
 import { createPgM10ReconciliationRepository } from './pg-m10-reconciliation-repository';
+import { createPgM11CollaborationRepository } from './pg-m11-collaboration-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -338,7 +339,20 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
     buckets: m3.buckets,
   });
 
-  return {
+  let bundle!: M1Repositories;
+  const m11 = createPgM11CollaborationRepository(resolvePool, {
+    accounts: {
+      createAccount: (input) => bundle.accounts.createAccount(input),
+      listVisibleAccounts: (input) => bundle.accounts.listVisibleAccounts(input),
+      updateAccount: (input) => bundle.accounts.updateAccount(input),
+      getAccountBalance: (input) => bundle.accounts.getAccountBalance(input),
+    },
+    buckets: m3.buckets,
+    goals: m3.goals,
+    cards: m2.cards,
+  });
+
+  bundle = {
     cards: m2.cards,
     forecast: m2.forecast,
     buckets: m3.buckets,
@@ -351,6 +365,7 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
     iam: m8,
     openFinance: m9,
     reconciliation: m10,
+    collaboration: m11,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(
@@ -1393,6 +1408,13 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
           params.push(input.visibility);
           clauses.push(`lt.visibility = $${params.length}`);
         }
+        if (input.ownership === 'mine') {
+          clauses.push('lt.owner_user_id = $2');
+        } else if (input.ownership === 'partner') {
+          clauses.push("lt.visibility = 'SHARED' AND lt.owner_user_id <> $2");
+        } else if (input.ownership === 'shared') {
+          clauses.push("lt.visibility = 'SHARED'");
+        }
         if (input.fromDate !== undefined) {
           params.push(input.fromDate);
           clauses.push(`lt.effective_date >= $${params.length}::date`);
@@ -1589,4 +1611,5 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
       },
     },
   };
+  return bundle;
 }

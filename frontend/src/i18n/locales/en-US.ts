@@ -2348,4 +2348,124 @@ export const enUS: TranslationDictionary = {
       legendDeficit: 'Deficit',
     },
   },
+
+  livingNotes: {
+    insertMetricBtn: 'Live Metric',
+    insertMetricTitle: 'Insert Live Metric Into Note',
+    insertMetricHint:
+      'Pick a live balance, bucket, goal, or card — values auto-update and honor Privacy Mask.',
+    searchPlaceholder: 'Search account, bucket, goal, or card...',
+    tabAll: 'All',
+    tabNetworth: 'Net Worth',
+    tabAccounts: 'Accounts',
+    tabBuckets: 'Buckets',
+    tabGoals: 'Goals',
+    tabCards: 'Cards',
+    emptyCatalog: 'No metrics available in this scope.',
+    loadingMetrics: 'Syncing live metrics...',
+    restrictedChipLabel: 'Restricted metric',
+    chipTargetPrefix: {
+      networth: 'Net Worth',
+      account: 'Account',
+      bucket: 'Bucket',
+      goal: 'Goal',
+      card: 'Card',
+    },
+    liveChipBadge: 'Live',
+    liveTokenCount: (count) =>
+      count === 1 ? '1 live metric' : `${count} live metrics`,
+    staleAlertsTitle: 'Attention on linked live metrics',
+    alertBucketDrift: (label, driftPct) =>
+      `Bucket "${label}" is below target (${driftPct}). Consider prioritizing it on your next deposit.`,
+    alertCardPressure: (label, utilPct) =>
+      `Card "${label}" is at ${utilPct} of its configured ceiling/limit.`,
+    alertGoalBehind: (label, progressPct) =>
+      `Goal "${label}" (${progressPct}) needs a monthly boost to stay on schedule.`,
+    backlinksTitle: 'Mentioned in Plans & Notes',
+    backlinksCount: (count) =>
+      count === 1 ? '1 linked note' : `${count} linked notes`,
+    backlinksEmpty: 'No note or strategic plan references this item yet.',
+    openNotesCta: 'Open Notes & Plans',
+  },
+
+  familyInbox: {
+    ownershipLabel: 'Perspective',
+    ownershipOptions: {
+      all: 'All',
+      mine: 'Mine',
+      partner: 'Partner',
+      shared: 'Ours',
+    },
+    inboxToggleLabel: 'To Review',
+    inboxBadgeCount: (count) => `${count}`,
+    inboxTitle: 'Collaborative Review Inbox',
+    inboxSubtitle:
+      'Triage new entries, resolve questions with your partner, and keep household cash flow aligned.',
+    statusAll: 'All',
+    statusLabels: {
+      NEEDS_REVIEW: 'To review',
+      FLAGGED: 'Flagged',
+      REVIEWED: 'Reviewed',
+    },
+    summaryNeedsReview: 'To review',
+    summaryFlagged: 'Flagged',
+    summaryReviewed: 'Reviewed',
+    summaryCommented: 'Commented',
+    quickConfirmCta: 'Confirm',
+    quickFlagCta: 'Flag',
+    quickReopenCta: 'Reopen',
+    bulkConfirmCta: (count) =>
+      count === 1 ? 'Confirm 1 transaction' : `Confirm ${count} transactions`,
+    bulkConfirmingCta: 'Confirming...',
+    selectAllVisible: 'Select visible pending',
+    emptyInboxTitle: 'All caught up!',
+    emptyInboxBody:
+      'No pending or flagged transactions in this filter. Your household ledger is aligned.',
+    overviewBannerTitle: 'Pending Collaborative Review',
+    overviewBannerCounts: (needsReview, flagged) => {
+      const parts: string[] = [];
+      if (flagged > 0) {
+        parts.push(flagged === 1 ? '1 flagged question' : `${flagged} flagged questions`);
+      }
+      if (needsReview > 0) {
+        parts.push(needsReview === 1 ? '1 awaiting review' : `${needsReview} awaiting review`);
+      }
+      return parts.join(' · ');
+    },
+    overviewBannerCta: 'Open Review Inbox',
+    drawerSectionTitle: 'Review & Comments',
+    drawerStatusLabel: 'Review status',
+    drawerAssigneeLabel: 'Assigned reviewer',
+    drawerAssigneeNone: 'Unassigned',
+    drawerReviewedBy: (name, dateText) => `Confirmed by ${name} on ${dateText}`,
+    commentsHeading: (count) =>
+      count === 0 ? 'Comments (0)' : `Comments (${count})`,
+    commentsEmpty:
+      'No comments yet. Ask about splits or categories right on this transaction.',
+    commentPlaceholder: 'Leave a note or question for your partner...',
+    reactionLabel: 'Quick tag',
+    reactionNone: 'No tag',
+    reactionTags: {
+      CONFIRMED: 'Confirmed',
+      QUESTION: 'Question',
+      SPLIT_50_50: 'Split 50/50',
+      PERSONAL_EXPENSE: 'Personal Expense',
+      HOUSEHOLD_EXPENSE: 'Household Expense',
+    },
+    autoFlagLabel: 'Flag transaction as "Question"',
+    postCommentCta: 'Post comment',
+    postingCommentCta: 'Posting...',
+    deleteCommentTitle: 'Remove comment?',
+    deleteCommentBody:
+      'This comment will be archived and hidden from this transaction thread.',
+    deleteCommentCta: 'Remove comment',
+    reviewUpdatedToast: 'Review status updated.',
+    bulkUpdatedToast: (count) =>
+      count === 1
+        ? '1 transaction marked as reviewed.'
+        : `${count} transactions marked as reviewed.`,
+    commentPostedToast: 'Comment added to transaction.',
+    commentDeletedToast: 'Comment removed.',
+    ownerBadge: (name) => `By ${name}`,
+  },
 };

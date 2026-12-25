@@ -2349,4 +2349,124 @@ export const ptBR: TranslationDictionary = {
       legendDeficit: 'Déficit',
     },
   },
+
+  livingNotes: {
+    insertMetricBtn: 'Métrica Viva',
+    insertMetricTitle: 'Inserir Métrica Viva na Nota',
+    insertMetricHint:
+      'Escolha um saldo, balde, meta ou cartão — o valor se atualiza sozinho e respeita o Modo Privacidade.',
+    searchPlaceholder: 'Buscar conta, balde, meta ou cartão...',
+    tabAll: 'Todos',
+    tabNetworth: 'Patrimônio',
+    tabAccounts: 'Contas',
+    tabBuckets: 'Baldes',
+    tabGoals: 'Metas',
+    tabCards: 'Cartões',
+    emptyCatalog: 'Nenhuma métrica disponível neste escopo.',
+    loadingMetrics: 'Sincronizando métricas vivas...',
+    restrictedChipLabel: 'Métrica restrita',
+    chipTargetPrefix: {
+      networth: 'Patrimônio',
+      account: 'Conta',
+      bucket: 'Balde',
+      goal: 'Meta',
+      card: 'Cartão',
+    },
+    liveChipBadge: 'Ao vivo',
+    liveTokenCount: (count) =>
+      count === 1 ? '1 métrica viva' : `${count} métricas vivas`,
+    staleAlertsTitle: 'Pontos de atenção nas métricas vinculadas',
+    alertBucketDrift: (label, driftPct) =>
+      `Balde "${label}" está abaixo do alvo (${driftPct}). Considere priorizá-lo no próximo aporte.`,
+    alertCardPressure: (label, utilPct) =>
+      `Cartão "${label}" está em ${utilPct} do teto/limite configurado.`,
+    alertGoalBehind: (label, progressPct) =>
+      `Meta "${label}" (${progressPct}) precisa de reforço mensal para manter o prazo.`,
+    backlinksTitle: 'Mencionado em Planos & Notas',
+    backlinksCount: (count) =>
+      count === 1 ? '1 nota vinculada' : `${count} notas vinculadas`,
+    backlinksEmpty: 'Nenhuma nota ou plano referencia este item ainda.',
+    openNotesCta: 'Abrir Notas & Planos',
+  },
+
+  familyInbox: {
+    ownershipLabel: 'Perspectiva',
+    ownershipOptions: {
+      all: 'Tudo',
+      mine: 'Meu',
+      partner: 'Parceiro',
+      shared: 'Nosso',
+    },
+    inboxToggleLabel: 'Para Revisar',
+    inboxBadgeCount: (count) => `${count}`,
+    inboxTitle: 'Caixa de Revisão Colaborativa',
+    inboxSubtitle:
+      'Revise lançamentos novos, tire dúvidas com seu parceiro e mantenha o extrato da casa em dia.',
+    statusAll: 'Todos',
+    statusLabels: {
+      NEEDS_REVIEW: 'Para revisar',
+      FLAGGED: 'Em dúvida',
+      REVIEWED: 'Revisado',
+    },
+    summaryNeedsReview: 'Para revisar',
+    summaryFlagged: 'Sinalizados',
+    summaryReviewed: 'Revisados',
+    summaryCommented: 'Com comentários',
+    quickConfirmCta: 'Confirmar',
+    quickFlagCta: 'Sinalizar',
+    quickReopenCta: 'Reabrir',
+    bulkConfirmCta: (count) =>
+      count === 1 ? 'Confirmar 1 lançamento' : `Confirmar ${count} lançamentos`,
+    bulkConfirmingCta: 'Confirmando...',
+    selectAllVisible: 'Selecionar pendentes visíveis',
+    emptyInboxTitle: 'Tudo revisado por aqui!',
+    emptyInboxBody:
+      'Nenhum lançamento pendente ou sinalizado neste filtro. A casa está em total sintonia.',
+    overviewBannerTitle: 'Revisão Colaborativa pendente',
+    overviewBannerCounts: (needsReview, flagged) => {
+      const parts: string[] = [];
+      if (flagged > 0) {
+        parts.push(flagged === 1 ? '1 sinalizado em dúvida' : `${flagged} sinalizados em dúvida`);
+      }
+      if (needsReview > 0) {
+        parts.push(needsReview === 1 ? '1 aguardando revisão' : `${needsReview} aguardando revisão`);
+      }
+      return parts.join(' · ');
+    },
+    overviewBannerCta: 'Abrir Caixa de Revisão',
+    drawerSectionTitle: 'Revisão & Comentários',
+    drawerStatusLabel: 'Status da revisão',
+    drawerAssigneeLabel: 'Responsável pela revisão',
+    drawerAssigneeNone: 'Sem responsável definido',
+    drawerReviewedBy: (name, dateText) => `Confirmado por ${name} em ${dateText}`,
+    commentsHeading: (count) =>
+      count === 0 ? 'Comentários (0)' : `Comentários (${count})`,
+    commentsEmpty:
+      'Sem comentários ainda. Pergunte sobre divisão ou categoria direto neste lançamento.',
+    commentPlaceholder: 'Escreva uma nota ou dúvida para o parceiro...',
+    reactionLabel: 'Etiqueta rápida',
+    reactionNone: 'Sem etiqueta',
+    reactionTags: {
+      CONFIRMED: 'Confirmado',
+      QUESTION: 'Dúvida',
+      SPLIT_50_50: 'Dividir 50/50',
+      PERSONAL_EXPENSE: 'Despesa Pessoal',
+      HOUSEHOLD_EXPENSE: 'Despesa da Casa',
+    },
+    autoFlagLabel: 'Sinalizar lançamento como "Em dúvida"',
+    postCommentCta: 'Enviar comentário',
+    postingCommentCta: 'Enviando...',
+    deleteCommentTitle: 'Remover comentário?',
+    deleteCommentBody:
+      'O comentário será arquivado e ocultado da conversa deste lançamento.',
+    deleteCommentCta: 'Remover comentário',
+    reviewUpdatedToast: 'Status de revisão atualizado.',
+    bulkUpdatedToast: (count) =>
+      count === 1
+        ? '1 lançamento marcado como revisado.'
+        : `${count} lançamentos marcados como revisados.`,
+    commentPostedToast: 'Comentário adicionado ao lançamento.',
+    commentDeletedToast: 'Comentário removido.',
+    ownerBadge: (name) => `Por ${name}`,
+  },
 };

@@ -10,6 +10,7 @@ import {
   PenLine,
   RefreshCw,
   Save,
+  Sparkles,
   StickyNote,
   X,
 } from 'lucide-react';
@@ -25,10 +26,12 @@ import { api } from '../../api/client';
 import {
   MAX_NOTE_CONTENT_LENGTH,
   type Account,
+  type NoteDriftAlert,
   type NoteFormat,
   type NoteHorizon,
   type NoteItem,
   type NoteScope,
+  type ResolvedNoteMetric,
 } from '../../api/types';
 import { Badge } from '../../components/Badge';
 import { useI18n } from '../../i18n/I18nContext';
@@ -37,9 +40,11 @@ import { getTodayIsoDate } from '../../lib/dates';
 import {
   countChecklistStats,
   formatLocalizedTimestamp,
+  hasLiveMetricTokens,
   resolveNoteFormat,
   toggleChecklistItemAtLine,
 } from '../../lib/noteDocument';
+import { MetricPickerPopover } from './LivingMetricChip';
 import { NoteDocumentRenderer } from './NotePreviewCard';
 
 export interface NoteEditorState {
@@ -112,6 +117,14 @@ export function NoteEditorModal({
     editing?.updated_at ?? null,
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Phase 12A Living Financial Notes: slash/toolbar metric picker & live resolved chips
+  const [metricPickerOpen, setMetricPickerOpen] = useState(false);
+  const [resolvedMetricsMap, setResolvedMetricsMap] = useState<Record<string, ResolvedNoteMetric>>(
+    {},
+  );
+  const [staleAlerts, setStaleAlerts] = useState<NoteDriftAlert[]>([]);
+  const [resolvingMetrics, setResolvingMetrics] = useState(false);
 
   // Track last persisted snapshot so debounced auto-save only fires on real changes
   const lastSavedSnapshotRef = useRef<string>(
@@ -266,6 +279,76 @@ export function NoteEditorModal({
       return next;
     });
   }, []);
+
+  const insertMetricToken = useCallback((token: string) => {
+    const el = textareaRef.current;
+    setContent((prev) => {
+      if (!el) {
+        const sep = prev.length > 0 && !/\s$/.test(prev) ? ' ' : '';
+        return `${prev}${sep}${token}`;
+      }
+      const start = el.selectionStart ?? prev.length;
+      const end = el.selectionEnd ?? prev.length;
+      let before = prev.slice(0, start);
+      const after = prev.slice(end);
+      // Replace trailing `/metric` slash trigger cleanly if present
+      if (before.endsWith('/metric')) {
+        before = before.slice(0, -'/metric'.length);
+      }
+      const next = `${before}${token}${after}`;
+      const nextCursor = before.length + token.length;
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      });
+      return next;
+    });
+    setMetricPickerOpen(false);
+  }, []);
+
+  // Resolve embedded live metric tokens cleanly whenever content has tokens
+  const contentHasLiveTokens = useMemo(() => hasLiveMetricTokens(content), [content]);
+
+  useEffect(() => {
+    if (!contentHasLiveTokens || !targetWorkspaceId) {
+      setResolvedMetricsMap({});
+      setStaleAlerts([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setResolvingMetrics(true);
+      api
+        .resolveNoteMetrics({
+          workspace_id: targetWorkspaceId,
+          scope,
+          content,
+        })
+        .then((res) => {
+          if (!cancelled) {
+            const map: Record<string, ResolvedNoteMetric> = {};
+            for (const m of res.metrics) {
+              map[m.token] = m;
+            }
+            setResolvedMetricsMap(map);
+            setStaleAlerts(res.stale_alerts);
+          }
+        })
+        .catch(() => {
+          // Keep existing resolved map on transient error
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setResolvingMetrics(false);
+          }
+        });
+    }, 240);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [contentHasLiveTokens, targetWorkspaceId, scope, content]);
 
   const handleToggleChecklistLine = useCallback(
     (lineIndex: number) => {
@@ -638,92 +721,140 @@ export function NoteEditorModal({
                 />
               </div>
 
-              {/* Document Formatting Toolbar & Write/Preview Switcher */}
-              {format === 'document' ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-                  {!isReadOnly && viewMode === 'write' ? (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => insertSnippet('## ')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
-                      >
-                        <Heading2 className="h-3.5 w-3.5" />
-                        <span>{t.notesPhase3c.toolbarHeading}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => insertSnippet('- ')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
-                      >
-                        <List className="h-3.5 w-3.5" />
-                        <span>{t.notesPhase3c.toolbarBullet}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => insertSnippet('- [ ] ')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
-                      >
-                        <CheckSquare className="h-3.5 w-3.5" />
-                        <span>{t.notesPhase3c.toolbarChecklist}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {checklistStats.total > 0 ? (
-                        <Badge tone="orange" className="font-num">
-                          <CheckSquare className="h-3 w-3" />
-                          <span>
-                            {t.notesPhase3c.checklistProgress(
-                              checklistStats.done,
-                              checklistStats.total,
-                            )}
-                          </span>
-                        </Badge>
-                      ) : null}
-                    </div>
-                  )}
+              {/* Document Formatting Toolbar, Live Metric Picker & Write/Preview Switcher */}
+              {format === 'document' || !isReadOnly || contentHasLiveTokens ? (
+                <div className="space-y-2 border-b border-[var(--border-subtle)] pb-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {!isReadOnly && viewMode === 'write' ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {format === 'document' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => insertSnippet('## ')}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                            >
+                              <Heading2 className="h-3.5 w-3.5" />
+                              <span>{t.notesPhase3c.toolbarHeading}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => insertSnippet('- ')}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                            >
+                              <List className="h-3.5 w-3.5" />
+                              <span>{t.notesPhase3c.toolbarBullet}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => insertSnippet('- [ ] ')}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                            >
+                              <CheckSquare className="h-3.5 w-3.5" />
+                              <span>{t.notesPhase3c.toolbarChecklist}</span>
+                            </button>
+                          </>
+                        ) : null}
 
-                  {!isReadOnly ? (
-                    <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('write')}
-                        aria-pressed={viewMode === 'write'}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
-                          viewMode === 'write'
-                            ? 'bg-[var(--accent-primary)] text-white'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <PenLine className="h-3 w-3" />
-                        <span>{t.notesPhase3c.modeWrite}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('preview')}
-                        aria-pressed={viewMode === 'preview'}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
-                          viewMode === 'preview'
-                            ? 'bg-[var(--accent-primary)] text-white'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <Eye className="h-3 w-3" />
-                        <span>{t.notesPhase3c.modePreview}</span>
-                      </button>
-                    </div>
+                        {targetWorkspaceId ? (
+                          <button
+                            type="button"
+                            onClick={() => setMetricPickerOpen((v) => !v)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              metricPickerOpen
+                                ? 'border-[#FF5500] bg-[#FF5500] text-white'
+                                : 'border-[#FFD8BF] bg-[var(--accent-soft)] text-[var(--accent-burnt)] hover:border-[#FF5500]'
+                            }`}
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>{t.livingNotes.insertMetricBtn}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                        {checklistStats.total > 0 ? (
+                          <Badge tone="orange" className="font-num">
+                            <CheckSquare className="h-3 w-3" />
+                            <span>
+                              {t.notesPhase3c.checklistProgress(
+                                checklistStats.done,
+                                checklistStats.total,
+                              )}
+                            </span>
+                          </Badge>
+                        ) : null}
+                        {contentHasLiveTokens ? (
+                          <Badge tone="warm">
+                            <Sparkles className="h-3 w-3" />
+                            <span>
+                              {resolvingMetrics
+                                ? t.livingNotes.loadingMetrics
+                                : t.livingNotes.liveTokenCount(
+                                    Object.keys(resolvedMetricsMap).length,
+                                  )}
+                            </span>
+                          </Badge>
+                        ) : null}
+                      </div>
+                    )}
+
+                    {!isReadOnly && (format === 'document' || contentHasLiveTokens) ? (
+                      <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('write')}
+                          aria-pressed={viewMode === 'write'}
+                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
+                            viewMode === 'write'
+                              ? 'bg-[var(--accent-primary)] text-white'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <PenLine className="h-3 w-3" />
+                          <span>{t.notesPhase3c.modeWrite}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMetricPickerOpen(false);
+                            setViewMode('preview');
+                          }}
+                          aria-pressed={viewMode === 'preview'}
+                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
+                            viewMode === 'preview'
+                              ? 'bg-[var(--accent-primary)] text-white'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>{t.notesPhase3c.modePreview}</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {metricPickerOpen && !isReadOnly && targetWorkspaceId ? (
+                    <MetricPickerPopover
+                      workspaceId={targetWorkspaceId}
+                      scope={scope}
+                      onSelectToken={insertMetricToken}
+                      onClose={() => setMetricPickerOpen(false)}
+                    />
                   ) : null}
                 </div>
               ) : null}
 
               {/* Content Area: Write Textarea OR Live Zero-XSS Interactive Preview */}
-              {format === 'document' && (viewMode === 'preview' || isReadOnly) ? (
+              {(format === 'document' || contentHasLiveTokens) &&
+              (viewMode === 'preview' || isReadOnly) ? (
                 <div className="min-h-[260px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                   <NoteDocumentRenderer
                     content={content}
                     interactive={!isReadOnly}
                     onToggleChecklist={handleToggleChecklistLine}
+                    resolvedMetrics={resolvedMetricsMap}
+                    staleAlerts={staleAlerts}
                   />
                 </div>
               ) : (
@@ -739,7 +870,18 @@ export function NoteEditorModal({
                     readOnly={isReadOnly}
                     maxLength={MAX_NOTE_CONTENT_LENGTH}
                     value={content}
-                    onChange={(e) => setContent(e.target.value)}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setContent(nextVal);
+                      const cursor = e.target.selectionStart ?? nextVal.length;
+                      if (
+                        !isReadOnly &&
+                        targetWorkspaceId &&
+                        nextVal.slice(Math.max(0, cursor - 7), cursor) === '/metric'
+                      ) {
+                        setMetricPickerOpen(true);
+                      }
+                    }}
                     placeholder={
                       format === 'document'
                         ? t.notesPhase3c.documentContentPlaceholder

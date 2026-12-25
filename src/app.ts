@@ -34,6 +34,7 @@ import { createAuthPasskeysRouter } from './routes/auth-passkeys';
 import { createAuthSessionsRouter } from './routes/auth-sessions';
 import { createBucketsRouter } from './routes/buckets';
 import { createCardsRouter } from './routes/cards';
+import { createCollaborationRouter } from './routes/collaboration';
 import { createControlRouter } from './routes/control';
 import { createFamiliesRouter } from './routes/families';
 import { createForecastRouter } from './routes/forecast';
@@ -332,7 +333,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
     preAuthIpRateLimiter,
     requireAuth,
     apiRateLimiter,
-    createNotesRouter({ notesRepo: repositories.phase3a.notes }),
+    createNotesRouter({
+      notesRepo: repositories.phase3a.notes,
+      collaborationRepo: repositories.collaboration,
+    }),
+  );
+  app.use(
+    '/api/v1/collaboration',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createCollaborationRouter({ collaborationRepo: repositories.collaboration }),
   );
 
   app.use(

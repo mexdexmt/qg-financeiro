@@ -34,6 +34,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { computePercentInt } from '../../lib/money';
+import { NoteBacklinksSection } from '../notes/LivingMetricChip';
 
 const SUBTYPES_BY_TYPE: Record<AccountType, readonly AccountSubtype[]> = {
   ASSET: ['CHECKING', 'SAVINGS', 'CASH', 'INVESTMENT', 'OTHER'],
@@ -752,6 +753,13 @@ export function AccountEditOverlay({
                 })}
               </div>
             </section>
+
+            {/* Phase 12A: Living Financial Notes Backlinks */}
+            <NoteBacklinksSection
+              workspaceId={account.workspace_id}
+              targetType="account"
+              targetId={account.id}
+            />
           </div>
 
           {/* Focused Overlay Footer */}

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { MAX_ACCOUNT_POCKETS } from '../domain/account-pockets';
+import { matchesOwnershipFilter } from '../domain/family-collaboration';
 import { assertBalancedEntries, DomainMathError } from '../domain/money';
 import { deriveTransactionDirection } from '../domain/notes-facets';
 import { HttpError } from '../http/errors';
@@ -12,6 +13,7 @@ import { createInMemoryM7Repositories } from './in-memory-m7-repository';
 import { createInMemoryM8IamRepository } from './in-memory-m8-iam-repository';
 import { createInMemoryM9OpenFinanceRepository } from './in-memory-m9-open-finance-repository';
 import { createInMemoryM10ReconciliationRepository } from './in-memory-m10-reconciliation-repository';
+import { createInMemoryM11CollaborationRepository } from './in-memory-m11-collaboration-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -272,7 +274,31 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     appendAuditLog: m4.appendAuditLog,
   });
 
-  return {
+  let bundle!: InMemoryM1Repositories;
+  const m11 = createInMemoryM11CollaborationRepository({
+    usersById,
+    workspacesById,
+    membershipsByKey,
+    accountsById,
+    transactionsById,
+    getActiveMembershipSync,
+    getTransactionMetadata: m6.getTransactionMetadata,
+    listVisibleNoteBacklinks: m6.listVisibleNoteBacklinks,
+    appendAuditLog: m4.appendAuditLog,
+    metricsDeps: {
+      accounts: {
+        createAccount: (input) => bundle.accounts.createAccount(input),
+        listVisibleAccounts: (input) => bundle.accounts.listVisibleAccounts(input),
+        updateAccount: (input) => bundle.accounts.updateAccount(input),
+        getAccountBalance: (input) => bundle.accounts.getAccountBalance(input),
+      },
+      buckets: m3.buckets,
+      goals: m3.goals,
+      cards: m2.cards,
+    },
+  });
+
+  bundle = {
     cards: m2.cards,
     forecast: m2.forecast,
     buckets: m3.buckets,
@@ -285,6 +311,7 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     iam: m8,
     openFinance: m9,
     reconciliation: m10,
+    collaboration: m11,
     setCardArchived: m2.setCardArchived,
     getSecurityAuditLogs: m4.getSecurityAuditLogs,
     setInviteExpiresAt: m5.setInviteExpiresAt,
@@ -1030,6 +1057,16 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
           if (tx.visibility === 'PRIVATE' && tx.ownerUserId !== input.userId) {
             continue;
           }
+          if (
+            input.ownership !== undefined &&
+            !matchesOwnershipFilter(
+              { ownerUserId: tx.ownerUserId, visibility: tx.visibility },
+              input.userId,
+              input.ownership,
+            )
+          ) {
+            continue;
+          }
           if (input.visibility !== undefined && tx.visibility !== input.visibility) {
             continue;
           }
@@ -1111,4 +1148,5 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
       },
     },
   };
+  return bundle;
 }

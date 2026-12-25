@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { NOTE_METRIC_TARGET_TYPES } from '../domain/living-notes';
 import { asyncHandler } from '../http/async-handler';
 import { HttpError } from '../http/errors';
 import { boundedEffectiveDateSchema, parseWithSchema, uuidSchema } from '../http/validation';
 import { extractClientIp } from '../middleware/rate-limit';
+import type { CollaborationRepository } from '../repositories/m11-collaboration-types';
 import { hashClientIp } from '../repositories/m4-types';
 import {
   currentUtcIsoDate,
@@ -137,6 +139,45 @@ const noteIdParamSchema = z.object({
   noteId: uuidSchema,
 });
 
+const metricCatalogQuerySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    scope: scopeSchema.optional().default('personal'),
+  })
+  .strict();
+
+const resolveMetricsBodySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    scope: scopeSchema.optional().default('personal'),
+    content: z.string().min(1, 'content is required').max(MAX_NOTE_CONTENT_LENGTH),
+  })
+  .strict();
+
+const backlinksQuerySchema = z
+  .object({
+    workspace_id: uuidSchema,
+    target_type: z.enum(NOTE_METRIC_TARGET_TYPES),
+    target_id: uuidSchema.optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.target_type === 'networth' && data.target_id !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['target_id'],
+        message: 'networth backlinks must not specify target_id',
+      });
+    }
+    if (data.target_type !== 'networth' && data.target_id === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['target_id'],
+        message: `${data.target_type} backlinks require target_id`,
+      });
+    }
+  });
+
 function serializeNote(note: FinancialNoteRecord): Record<string, unknown> {
   return {
     id: note.id,
@@ -161,11 +202,65 @@ function serializeNote(note: FinancialNoteRecord): Record<string, unknown> {
 
 export interface NotesRouterOptions {
   readonly notesRepo: NotesRepository;
+  readonly collaborationRepo?: CollaborationRepository;
 }
 
 export function createNotesRouter(options: NotesRouterOptions): Router {
   const router = Router();
-  const { notesRepo } = options;
+  const { notesRepo, collaborationRepo } = options;
+
+  // Phase 12A static Living Financial Notes routes MUST be registered BEFORE /:noteId
+  if (collaborationRepo !== undefined) {
+    router.get(
+      '/metric-catalog',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+        const query = parseWithSchema(metricCatalogQuerySchema, req.query);
+        const result = await collaborationRepo.getNoteMetricCatalog({
+          workspaceId: query.workspace_id,
+          userId: req.auth.userId,
+          scope: query.scope,
+        });
+        res.status(200).json(result);
+      }),
+    );
+
+    router.post(
+      '/resolve-metrics',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+        const payload = parseWithSchema(resolveMetricsBodySchema, req.body);
+        const result = await collaborationRepo.resolveNoteMetrics({
+          workspaceId: payload.workspace_id,
+          userId: req.auth.userId,
+          scope: payload.scope,
+          content: payload.content,
+        });
+        res.status(200).json(result);
+      }),
+    );
+
+    router.get(
+      '/backlinks',
+      asyncHandler(async (req, res) => {
+        if (req.auth === undefined) {
+          throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+        }
+        const query = parseWithSchema(backlinksQuerySchema, req.query);
+        const result = await collaborationRepo.listNoteBacklinks({
+          workspaceId: query.workspace_id,
+          userId: req.auth.userId,
+          targetType: query.target_type,
+          targetId: query.target_id ?? null,
+        });
+        res.status(200).json(result);
+      }),
+    );
+  }
 
   router.get(
     '/',

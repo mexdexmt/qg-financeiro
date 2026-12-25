@@ -1,4 +1,9 @@
 import crypto from 'node:crypto';
+import {
+  parseLiveMetricTokens,
+  type NoteMetricTargetType,
+  type ParsedNoteMetricToken,
+} from '../domain/living-notes';
 import { BASIS_POINTS_TOTAL } from '../domain/money';
 import {
   FAMILY_PRESET_50_20_22_8,
@@ -111,12 +116,19 @@ export interface InMemoryM6Bundle {
     workspaceId: string,
     accountOwnerUserId: string,
   ) => boolean;
+  readonly listVisibleNoteBacklinks: (input: {
+    readonly workspaceId: string;
+    readonly userId: string;
+    readonly targetType: NoteMetricTargetType;
+    readonly targetId: string | null;
+  }) => FinancialNoteRecord[];
 }
 
 export function createInMemoryM6Repositories(state: InMemoryM6SharedState): InMemoryM6Bundle {
   const familySettingsByWorkspaceId = new Map<string, FamilyWorkspaceSettingsRecord>();
   const metadataByTransactionId = new Map<string, TransactionMetadataRecord>();
   const notesById = new Map<string, StoredFinancialNote>();
+  const noteReferencesByNoteId = new Map<string, readonly ParsedNoteMetricToken[]>();
 
   const membershipKey = (workspaceId: string, userId: string): string =>
     `${workspaceId}:${userId}`;
@@ -254,6 +266,36 @@ export function createInMemoryM6Repositories(state: InMemoryM6SharedState): InMe
         }
       }
       return false;
+    },
+
+    listVisibleNoteBacklinks(input: {
+      readonly workspaceId: string;
+      readonly userId: string;
+      readonly targetType: NoteMetricTargetType;
+      readonly targetId: string | null;
+    }): FinancialNoteRecord[] {
+      const normalizedTargetKey =
+        input.targetType === 'networth' ? 'networth' : (input.targetId ?? '').toLowerCase();
+      const matched: FinancialNoteRecord[] = [];
+      for (const note of notesById.values()) {
+        if (note.workspaceId !== input.workspaceId || !isNoteVisibleToUser(note, input.userId)) {
+          continue;
+        }
+        const refs = noteReferencesByNoteId.get(note.id) ?? [];
+        const hasMatch = refs.some(
+          (ref) => ref.targetType === input.targetType && ref.targetKey === normalizedTargetKey,
+        );
+        if (hasMatch) {
+          matched.push(hydrateNote(note));
+        }
+      }
+      matched.sort((a, b) => {
+        if (a.updatedAt !== b.updatedAt) {
+          return b.updatedAt.localeCompare(a.updatedAt);
+        }
+        return b.id.localeCompare(a.id);
+      });
+      return matched;
     },
 
     phase3a: {
@@ -743,6 +785,7 @@ export function createInMemoryM6Repositories(state: InMemoryM6SharedState): InMe
           };
 
           notesById.set(stored.id, stored);
+          noteReferencesByNoteId.set(stored.id, parseLiveMetricTokens(stored.content));
           state.appendAuditLog(input.authorUserId, 'NOTE_CREATED', input.ipHash);
           return hydrateNote(stored);
         },
@@ -804,6 +847,7 @@ export function createInMemoryM6Repositories(state: InMemoryM6SharedState): InMe
           }
           if (input.content !== undefined) {
             note.content = input.content;
+            noteReferencesByNoteId.set(note.id, parseLiveMetricTokens(note.content));
           }
           if (input.format !== undefined) {
             note.format = input.format;
@@ -863,6 +907,7 @@ export function createInMemoryM6Repositories(state: InMemoryM6SharedState): InMe
 
           note.isActive = false;
           note.updatedAt = new Date().toISOString();
+          noteReferencesByNoteId.delete(note.id);
           state.appendAuditLog(input.userId, 'NOTE_DELETED', input.ipHash);
 
           return { id: note.id, isActive: false };

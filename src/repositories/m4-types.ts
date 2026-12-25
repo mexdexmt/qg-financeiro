@@ -85,7 +85,10 @@ export type SecurityAuditAction =
   | 'CATEGORY_BUDGET_UPDATED'
   | 'PAYDAY_RULE_SAVED'
   | 'PAYDAY_SORT_APPLIED'
-  | 'PAYDAY_SORT_DISMISSED';
+  | 'PAYDAY_SORT_DISMISSED'
+  | 'TRANSACTION_REVIEW_UPDATED'
+  | 'TRANSACTION_COMMENT_CREATED'
+  | 'TRANSACTION_COMMENT_DELETED';
 
 export interface SecurityAuditLogRecord {
   readonly id: string;

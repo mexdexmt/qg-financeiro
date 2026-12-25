@@ -16,19 +16,25 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { api } from '../../api/client';
 import {
   NOTE_PREVIEW_DELAY_MS,
   NOTE_PREVIEW_INDICATOR_DELAY_MS,
+  type NoteDriftAlert,
   type NoteItem,
+  type ResolvedNoteMetric,
 } from '../../api/types';
 import { Badge } from '../../components/Badge';
 import { useI18n } from '../../i18n/I18nContext';
 import { getCategoryLabel } from '../../lib/categories';
 import {
   formatLocalizedTimestamp,
+  hasLiveMetricTokens,
+  parseInlineMetricSegments,
   parseNoteDocumentBlocks,
   resolveNoteFormat,
 } from '../../lib/noteDocument';
+import { LivingMetricChip, LivingNoteDriftCallouts } from './LivingMetricChip';
 
 const TOUCH_MOVE_CANCEL_PX = 10;
 
@@ -37,17 +43,46 @@ export interface NoteDocumentRendererProps {
   interactive?: boolean;
   onToggleChecklist?: (lineIndex: number) => void;
   compact?: boolean;
+  resolvedMetrics?: Record<string, ResolvedNoteMetric>;
+  staleAlerts?: readonly NoteDriftAlert[];
+}
+
+function renderInlineSegments(
+  text: string,
+  resolvedMetrics: Record<string, ResolvedNoteMetric> | undefined,
+  compact: boolean,
+): ReactNode {
+  const segments = parseInlineMetricSegments(text);
+  if (segments.length === 1 && segments[0]?.kind === 'text') {
+    return text;
+  }
+  return segments.map((seg, idx) => {
+    if (seg.kind === 'text') {
+      return <span key={`txt-${idx}`}>{seg.text}</span>;
+    }
+    return (
+      <LivingMetricChip
+        key={`chip-${idx}-${seg.canonicalToken}`}
+        canonicalToken={seg.canonicalToken}
+        metric={resolvedMetrics?.[seg.canonicalToken]}
+        compact={compact}
+      />
+    );
+  });
 }
 
 /**
  * Pure React zero-XSS structured renderer for long financial plan documents.
- * Renders headings, bullet lists, interactive checklists, and paragraphs strictly as escaped text nodes.
+ * Renders headings, bullet lists, interactive checklists, inline live metric chips,
+ * and paragraphs strictly as escaped React nodes.
  */
 export function NoteDocumentRenderer({
   content,
   interactive = false,
   onToggleChecklist,
   compact = false,
+  resolvedMetrics,
+  staleAlerts,
 }: NoteDocumentRendererProps) {
   const { t } = useI18n();
   const blocks = useMemo(() => parseNoteDocumentBlocks(content), [content]);
@@ -62,6 +97,9 @@ export function NoteDocumentRenderer({
 
   return (
     <div className={compact ? 'space-y-1.5 text-xs' : 'space-y-2 text-sm'}>
+      {staleAlerts && staleAlerts.length > 0 ? (
+        <LivingNoteDriftCallouts alerts={staleAlerts} compact={compact} />
+      ) : null}
       {blocks.map((block) => {
         if (block.kind === 'spacer') {
           return <div key={`sp-${block.lineIndex}`} className={compact ? 'h-1' : 'h-2'} />;
@@ -76,7 +114,7 @@ export function NoteDocumentRenderer({
                   compact ? 'pt-1 text-sm' : 'pt-2 text-base'
                 }`}
               >
-                {block.text}
+                {renderInlineSegments(block.text, resolvedMetrics, compact)}
               </h3>
             );
           }
@@ -88,7 +126,7 @@ export function NoteDocumentRenderer({
                   compact ? 'pt-1 text-xs' : 'pt-1.5 text-sm'
                 }`}
               >
-                {block.text}
+                {renderInlineSegments(block.text, resolvedMetrics, compact)}
               </h4>
             );
           }
@@ -97,7 +135,7 @@ export function NoteDocumentRenderer({
               key={`h3-${block.lineIndex}`}
               className="font-display pt-0.5 text-xs font-semibold uppercase tracking-wide text-[var(--accent-burnt)]"
             >
-              {block.text}
+              {renderInlineSegments(block.text, resolvedMetrics, compact)}
             </h5>
           );
         }
@@ -141,7 +179,7 @@ export function NoteDocumentRenderer({
                     : 'text-[var(--text-primary)]'
                 }
               >
-                {block.text}
+                {renderInlineSegments(block.text, resolvedMetrics, compact)}
               </span>
             </div>
           );
@@ -157,7 +195,7 @@ export function NoteDocumentRenderer({
                 aria-hidden="true"
                 className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
               />
-              <span>{block.text}</span>
+              <span>{renderInlineSegments(block.text, resolvedMetrics, compact)}</span>
             </div>
           );
         }
@@ -167,7 +205,7 @@ export function NoteDocumentRenderer({
             key={`p-${block.lineIndex}`}
             className="whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]"
           >
-            {block.text}
+            {renderInlineSegments(block.text, resolvedMetrics, compact)}
           </p>
         );
       })}
@@ -578,6 +616,39 @@ function PreviewCardInner({
   onOpenEditor: () => void;
 }) {
   const { t } = useI18n();
+  const [resolvedMap, setResolvedMap] = useState<Record<string, ResolvedNoteMetric>>({});
+  const [staleAlerts, setStaleAlerts] = useState<NoteDriftAlert[]>([]);
+
+  useEffect(() => {
+    if (!hasLiveMetricTokens(note.content)) {
+      setResolvedMap({});
+      setStaleAlerts([]);
+      return;
+    }
+    let cancelled = false;
+    api
+      .resolveNoteMetrics({
+        workspace_id: note.workspace_id,
+        scope: note.scope,
+        content: note.content,
+      })
+      .then((res) => {
+        if (!cancelled) {
+          const map: Record<string, ResolvedNoteMetric> = {};
+          for (const m of res.metrics) {
+            map[m.token] = m;
+          }
+          setResolvedMap(map);
+          setStaleAlerts(res.stale_alerts);
+        }
+      })
+      .catch(() => {
+        // Silently degrade to token chip fallback on preview network error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [note.workspace_id, note.scope, note.content]);
 
   return (
     <>
@@ -617,8 +688,13 @@ function PreviewCardInner({
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-3.5">
-        {format === 'document' ? (
-          <NoteDocumentRenderer content={note.content} compact />
+        {format === 'document' || hasLiveMetricTokens(note.content) ? (
+          <NoteDocumentRenderer
+            content={note.content}
+            compact
+            resolvedMetrics={resolvedMap}
+            staleAlerts={staleAlerts}
+          />
         ) : (
           <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-primary)]">
             {note.content}

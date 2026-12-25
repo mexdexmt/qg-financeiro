@@ -1450,6 +1450,134 @@ export async function seedDemoRepositories(seedEnv?: Env): Promise<{
     ipHash: null,
   });
 
+  // 15. Seed Phase 7A (Stage 12A) Living Financial Notes Chips & Family Collaborative Review Inbox
+  const seededGoals = await repositories.goals.listGoals({
+    workspaceId,
+    userId,
+    includeInactive: false,
+    currentMonth,
+  });
+  const primaryGoalId = seededGoals.goals[0]?.id ?? null;
+  const seededCards = await repositories.cards.listVisibleCards({
+    workspaceId,
+    userId,
+    includeArchived: false,
+  });
+  const primaryCardId = seededCards[0]?.id ?? null;
+
+  await repositories.phase3a.notes.updateNote({
+    noteId: personalPlan1yNote.id,
+    userId,
+    content: [
+      '## Objetivo Central (12 Meses)',
+      `Consolidar a reserva de emergência em {{account:${emergencyAsset.id}}} mantendo o patrimônio consolidado em {{networth}} e o balde {{bucket:${emergencyBucketId}}} alinhado ao alvo.`,
+      ...(primaryGoalId !== null || primaryCardId !== null
+        ? [
+            '',
+            '## Indicadores Vivos Monitorados',
+            ...(primaryGoalId !== null ? [`- Meta ativa acompanhada: {{goal:${primaryGoalId}}}`] : []),
+            ...(primaryCardId !== null
+              ? [`- Fatura e teto do cartão principal: {{card:${primaryCardId}}}`]
+              : []),
+          ]
+        : []),
+      '',
+      '## Regras de Aporte',
+      '- Transferir R$ 2.000,00 todo dia 02 imediatamente após o crédito do salário',
+      '- Direcionar 50% de bônus, 13º e restituição do IRPF para o CDB Liquidez Diária',
+      '- Revisar taxa líquida e cobertura FGC a cada 6 meses',
+      '',
+      '## Checklist de Execução',
+      '- [x] Mapear custo fixo mensal essencial (R$ 4.000/mês)',
+      '- [x] Atingir os primeiros 6 meses de liquidez (R$ 24.000)',
+      '- [ ] Alcançar meta de 12 meses completos (R$ 48.000)',
+      '- [ ] Configurar revisão semestral de rentabilidade real',
+    ].join('\n'),
+  });
+
+  // Family living note with SHARED account & networth chips
+  await repositories.phase3a.notes.createNote({
+    workspaceId: familyWorkspace.id,
+    authorUserId: userId,
+    scope: 'family',
+    sourceType: 'plan',
+    format: 'document',
+    horizon: '1y',
+    sourceId: null,
+    accountId: familyChecking.id,
+    category: 'Casa',
+    noteDate: demoAnchorDate(7),
+    title: 'Ritual Financeiro da Família — Caixa Conjunto',
+    content: [
+      '## Painel Vivo da Casa',
+      `Saldo atual em {{account:${familyChecking.id}}} dentro do patrimônio familiar {{networth}}.`,
+      '',
+      '## Acordos do Mês',
+      '- [x] Revisar compras compartilhadas acima de R$ 300 na caixa Para Revisar',
+      '- [ ] Confirmar divisão de manutenção residencial do trimestre',
+    ].join('\n'),
+    ipHash: null,
+  });
+
+  // Family Review Inbox seeded workflow (1 REVIEWED, 1 FLAGGED with partner QUESTION, 1 NEEDS_REVIEW)
+  await repositories.collaboration.upsertTransactionReview({
+    workspaceId: familyWorkspace.id,
+    transactionId: familyOpeningTx.transaction.id,
+    userId,
+    reviewStatus: 'REVIEWED',
+    noteHint: 'Aporte mensal conferido pelos dois',
+    ipHash: null,
+  });
+  await repositories.collaboration.createTransactionComment({
+    workspaceId: familyWorkspace.id,
+    transactionId: familyOpeningTx.transaction.id,
+    authorUserId: userId,
+    body: 'Aporte do mês caiu certinho na Conta Conjunta.',
+    reactionTag: 'CONFIRMED',
+    autoFlagOnQuestion: false,
+    ipHash: null,
+  });
+
+  await repositories.collaboration.createTransactionComment({
+    workspaceId: familyWorkspace.id,
+    transactionId: familyGroceriesTx.transaction.id,
+    authorUserId: partnerRegistered.user.id,
+    body: 'Incluí itens de limpeza e despensa do mês — fechamos como despesa da casa ou dividimos 50/50?',
+    reactionTag: 'QUESTION',
+    autoFlagOnQuestion: true,
+    ipHash: null,
+  });
+
+  const familyUtilityEntries = [
+    { accountId: familyGroceries.id, amountCents: 38_500, memo: 'Energia & internet residencial' },
+    { accountId: familyChecking.id, amountCents: -38_500, memo: 'Débito conta conjunta' },
+  ];
+  const familyUtilityTx = await repositories.ledger.createLedgerTransaction({
+    workspaceId: familyWorkspace.id,
+    ownerUserId: userId,
+    idempotencyKey: 'demo-family-seed-utility-1',
+    requestHash: computeTransactionRequestHash({
+      workspaceId: familyWorkspace.id,
+      effectiveDate: demoAnchorDate(9),
+      description: 'Energia & Fibra Residencial',
+      visibility: 'SHARED',
+      reversalOfTransactionId: null,
+      entries: familyUtilityEntries,
+    }),
+    effectiveDate: demoAnchorDate(9),
+    description: 'Energia & Fibra Residencial',
+    visibility: 'SHARED',
+    reversalOfTransactionId: null,
+    entries: familyUtilityEntries,
+  });
+  await repositories.phase3a.ledgerMetadata.upsertMetadata({
+    transactionId: familyUtilityTx.transaction.id,
+    userId,
+    category: 'Moradia',
+    counterparty: 'Concessionária Energia',
+    ipHash: null,
+  });
+
   return {
     repositories,
     openFinanceProviders,
