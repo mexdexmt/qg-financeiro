@@ -53,6 +53,18 @@ function demoCurrentYearMonth(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+function demoPastMonthDate(monthsBack: number, dayOfMonth: number): string {
+  const now = new Date();
+  const totalMonths = now.getUTCFullYear() * 12 + now.getUTCMonth() - monthsBack;
+  const year = Math.floor(totalMonths / 12);
+  const month = (totalMonths % 12) + 1;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(dayOfMonth).padStart(2, '0')}`;
+}
+
+function demoPastYearMonth(monthsBack: number): string {
+  return demoPastMonthDate(monthsBack, 1).slice(0, 7);
+}
+
 export async function seedDemoRepositories(seedEnv?: Env): Promise<{
   readonly repositories: InMemoryM1Repositories;
   readonly openFinanceProviders: Partial<Record<OpenFinanceProvider, OpenFinanceAggregatorClient>>;
@@ -1101,6 +1113,342 @@ export async function seedDemoRepositories(seedEnv?: Env): Promise<{
       });
     }
   }
+
+  // 13. Seed Phase 6A (Stage 11A) Reconciliation, Rules, Profitability Yields, Subscriptions & Rollover Budgets
+  const subscriptionsExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Assinaturas Digitais',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const transportExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Transporte & Mobilidade',
+    type: 'EXPENSE',
+    subtype: 'OPERATING_EXPENSE',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const yieldIncome = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Rendimentos Financeiros',
+    type: 'INCOME',
+    subtype: 'OTHER',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const transferOffsetExpense = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Transferências Enviadas (Conciliar)',
+    type: 'EXPENSE',
+    subtype: 'OTHER',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const transferOffsetIncome = await repositories.accounts.createAccount({
+    workspaceId,
+    ownerUserId: userId,
+    name: 'Transferências Recebidas (Conciliar)',
+    type: 'INCOME',
+    subtype: 'OTHER',
+    currency: 'BRL',
+    visibility: 'PRIVATE',
+  });
+
+  const phase11LedgerSeeds: ReadonlyArray<{
+    readonly key: string;
+    readonly date: string;
+    readonly description: string;
+    readonly category?: string;
+    readonly counterparty?: string;
+    readonly entries: ReadonlyArray<{
+      readonly accountId: string;
+      readonly amountCents: number;
+      readonly memo: string | null;
+    }>;
+  }> = [
+    // Unreconciled R$ 1.500,00 internal transfer pair ready to confirm (Checking -> CDB Liquidez Diária)
+    {
+      key: 'demo-phase11-transfer-out-01',
+      date: demoAnchorDate(7),
+      description: 'PIX Enviado - Aplicação CDB Liquidez Diária',
+      entries: [
+        { accountId: transferOffsetExpense.id, amountCents: 150_000, memo: 'Saída Pix CDB' },
+        { accountId: checking.id, amountCents: -150_000, memo: 'Pix aplicação reserva' },
+      ],
+    },
+    {
+      key: 'demo-phase11-transfer-in-01',
+      date: demoAnchorDate(7),
+      description: 'PIX Recebido - Aplicação CDB Liquidez Diária',
+      entries: [
+        { accountId: emergencyAsset.id, amountCents: 150_000, memo: 'Entrada Pix CDB' },
+        { accountId: transferOffsetIncome.id, amountCents: -150_000, memo: 'Crédito reserva' },
+      ],
+    },
+    // Uncategorized Uber ride ready for rules preview/apply
+    {
+      key: 'demo-phase11-uber-01',
+      date: demoAnchorDate(6),
+      description: 'UBER *TRIP Aeroporto Congonhas',
+      entries: [
+        { accountId: transportExpense.id, amountCents: 6_850, memo: 'Corrida aplicativo' },
+        { accountId: checking.id, amountCents: -6_850, memo: 'Débito conta' },
+      ],
+    },
+    // Prior-month grocery spend (R$ 1.250,00 vs R$ 1.600,00 limit -> +R$ 350,00 rollover surplus)
+    {
+      key: 'demo-phase11-groceries-prev-01',
+      date: demoPastMonthDate(1, 12),
+      description: 'SUPERMERCADO Pão & Arte Compra Mensal',
+      category: 'Alimentação',
+      counterparty: 'Supermercado Pão & Arte',
+      entries: [
+        { accountId: groceriesExpense.id, amountCents: 125_000, memo: 'Compras mês anterior' },
+        { accountId: checking.id, amountCents: -125_000, memo: 'Débito' },
+      ],
+    },
+    // Recurring Subscription #1: Cloud Storage Pro with realistic price hike (R$ 34,90 -> R$ 49,90!)
+    {
+      key: 'demo-phase11-sub-cloud-m2',
+      date: demoPastMonthDate(2, 8),
+      description: 'PAG*Cloud Storage Pro',
+      category: 'Assinaturas',
+      counterparty: 'Cloud Storage Pro',
+      entries: [
+        { accountId: subscriptionsExpense.id, amountCents: 3_490, memo: 'Plano 2TB' },
+        { accountId: checking.id, amountCents: -3_490, memo: 'Cobrança recorrente' },
+      ],
+    },
+    {
+      key: 'demo-phase11-sub-cloud-m1',
+      date: demoPastMonthDate(1, 8),
+      description: 'PAG*Cloud Storage Pro',
+      category: 'Assinaturas',
+      counterparty: 'Cloud Storage Pro',
+      entries: [
+        { accountId: subscriptionsExpense.id, amountCents: 3_490, memo: 'Plano 2TB' },
+        { accountId: checking.id, amountCents: -3_490, memo: 'Cobrança recorrente' },
+      ],
+    },
+    {
+      key: 'demo-phase11-sub-cloud-m0',
+      date: demoAnchorDate(8),
+      description: 'PAG*Cloud Storage Pro',
+      category: 'Assinaturas',
+      counterparty: 'Cloud Storage Pro',
+      entries: [
+        { accountId: subscriptionsExpense.id, amountCents: 4_990, memo: 'Reajuste plano 2TB' },
+        { accountId: checking.id, amountCents: -4_990, memo: 'Cobrança recorrente' },
+      ],
+    },
+    // Recurring Subscription #2: Streaming Cinema 4K (steady R$ 55,90/mo)
+    {
+      key: 'demo-phase11-sub-stream-m2',
+      date: demoPastMonthDate(2, 14),
+      description: 'MP *Streaming Cinema 4K',
+      category: 'Assinaturas',
+      counterparty: 'Streaming Cinema 4K',
+      entries: [
+        { accountId: subscriptionsExpense.id, amountCents: 5_590, memo: 'Assinatura 4K' },
+        { accountId: checking.id, amountCents: -5_590, memo: 'Cobrança recorrente' },
+      ],
+    },
+    {
+      key: 'demo-phase11-sub-stream-m1',
+      date: demoPastMonthDate(1, 14),
+      description: 'MP *Streaming Cinema 4K',
+      category: 'Assinaturas',
+      counterparty: 'Streaming Cinema 4K',
+      entries: [
+        { accountId: subscriptionsExpense.id, amountCents: 5_590, memo: 'Assinatura 4K' },
+        { accountId: checking.id, amountCents: -5_590, memo: 'Cobrança recorrente' },
+      ],
+    },
+    {
+      key: 'demo-phase11-sub-stream-m0',
+      date: demoAnchorDate(14),
+      description: 'MP *Streaming Cinema 4K',
+      category: 'Assinaturas',
+      counterparty: 'Streaming Cinema 4K',
+      entries: [
+        { accountId: subscriptionsExpense.id, amountCents: 5_590, memo: 'Assinatura 4K' },
+        { accountId: checking.id, amountCents: -5_590, memo: 'Cobrança recorrente' },
+      ],
+    },
+    // Realistic monthly investment yields (beats IPCA and tracks ~102% CDI)
+    {
+      key: 'demo-phase11-yield-m2',
+      date: demoPastMonthDate(2, 25),
+      description: 'Rendimento Mensal CDB & Tesouro IPCA+',
+      entries: [
+        { accountId: emergencyAsset.id, amountCents: 31_000, memo: 'Juros CDB 100% CDI' },
+        { accountId: fixedIncomeAsset.id, amountCents: 18_500, memo: 'Cupom IPCA+' },
+        { accountId: yieldIncome.id, amountCents: -49_500, memo: 'Rendimento carteira' },
+      ],
+    },
+    {
+      key: 'demo-phase11-yield-m1',
+      date: demoPastMonthDate(1, 25),
+      description: 'Rendimento Mensal CDB & Tesouro IPCA+',
+      entries: [
+        { accountId: emergencyAsset.id, amountCents: 32_200, memo: 'Juros CDB 100% CDI' },
+        { accountId: fixedIncomeAsset.id, amountCents: 19_800, memo: 'Cupom IPCA+' },
+        { accountId: yieldIncome.id, amountCents: -52_000, memo: 'Rendimento carteira' },
+      ],
+    },
+    {
+      key: 'demo-phase11-yield-m0',
+      date: demoAnchorDate(18),
+      description: 'Rendimento Mensal CDB & Tesouro IPCA+',
+      entries: [
+        { accountId: emergencyAsset.id, amountCents: 33_500, memo: 'Juros CDB 100% CDI' },
+        { accountId: fixedIncomeAsset.id, amountCents: 21_000, memo: 'Cupom IPCA+' },
+        { accountId: yieldIncome.id, amountCents: -54_500, memo: 'Rendimento carteira' },
+      ],
+    },
+  ];
+
+  for (const tx of phase11LedgerSeeds) {
+    const requestHash = computeTransactionRequestHash({
+      workspaceId,
+      effectiveDate: tx.date,
+      description: tx.description,
+      visibility: 'PRIVATE',
+      reversalOfTransactionId: null,
+      entries: tx.entries,
+    });
+    const created = await repositories.ledger.createLedgerTransaction({
+      workspaceId,
+      ownerUserId: userId,
+      idempotencyKey: tx.key,
+      requestHash,
+      effectiveDate: tx.date,
+      description: tx.description,
+      visibility: 'PRIVATE',
+      reversalOfTransactionId: null,
+      entries: tx.entries,
+    });
+    if (tx.category !== undefined || tx.counterparty !== undefined) {
+      await repositories.phase3a.ledgerMetadata.upsertMetadata({
+        transactionId: created.transaction.id,
+        userId,
+        category: tx.category,
+        counterparty: tx.counterparty,
+        ipHash: null,
+      });
+    }
+  }
+
+  // 2 Active Auto-Categorization Rules
+  await repositories.reconciliation.createRule({
+    workspaceId,
+    ownerUserId: userId,
+    visibility: 'PRIVATE',
+    name: 'Corridas Uber',
+    priority: 10,
+    matchField: 'DESCRIPTION',
+    matchOperator: 'CONTAINS',
+    matchPattern: 'UBER',
+    directionFilter: 'OUTFLOW',
+    minAmountCents: null,
+    maxAmountCents: null,
+    targetCategory: 'Transporte',
+    targetCounterparty: 'Uber Brasil',
+    markAsInternalTransfer: false,
+    ipHash: null,
+  });
+
+  await repositories.reconciliation.createRule({
+    workspaceId,
+    ownerUserId: userId,
+    visibility: 'PRIVATE',
+    name: 'Supermercados & Feira',
+    priority: 20,
+    matchField: 'DESCRIPTION',
+    matchOperator: 'CONTAINS',
+    matchPattern: 'SUPERMERCADO',
+    directionFilter: 'OUTFLOW',
+    minAmountCents: null,
+    maxAmountCents: null,
+    targetCategory: 'Alimentação',
+    targetCounterparty: null,
+    markAsInternalTransfer: false,
+    ipHash: null,
+  });
+
+  // Auto-detect subscriptions and confirm the steady Streaming subscription while keeping Cloud Storage Pro price hike highlighted
+  const seededSubs = await repositories.reconciliation.listSubscriptions({
+    workspaceId,
+    userId,
+    includeIgnored: false,
+  });
+  const streamingSub = seededSubs.subscriptions.find((s) =>
+    s.normalizedMerchant.includes('streaming cinema'),
+  );
+  if (streamingSub !== undefined) {
+    await repositories.reconciliation.updateSubscription({
+      subscriptionId: streamingSub.id,
+      userId,
+      status: 'CONFIRMED',
+      ipHash: null,
+    });
+  }
+
+  // 2 Category Budgets (1 with rollover enabled carrying surplus, 1 strict cap without rollover)
+  await repositories.reconciliation.upsertBudget({
+    workspaceId,
+    ownerUserId: userId,
+    visibility: 'PRIVATE',
+    category: 'Alimentação',
+    currency: 'BRL',
+    monthlyLimitCents: 160_000, // R$ 1.600,00/mês (+ R$ 350,00 rollover from prior month!)
+    rolloverEnabled: true,
+    rolloverCapCents: 60_000, // cap R$ 600,00
+    effectiveFromMonth: demoPastYearMonth(1),
+    isActive: true,
+    evaluationMonth: currentMonth,
+    ipHash: null,
+  });
+
+  await repositories.reconciliation.upsertBudget({
+    workspaceId,
+    ownerUserId: userId,
+    visibility: 'PRIVATE',
+    category: 'Moradia',
+    currency: 'BRL',
+    monthlyLimitCents: 300_000, // R$ 3.000,00/mês vs R$ 3.100,00 spent -> live over-budget alert
+    rolloverEnabled: false,
+    rolloverCapCents: null,
+    effectiveFromMonth: currentMonth,
+    isActive: true,
+    evaluationMonth: currentMonth,
+    ipHash: null,
+  });
+
+  // 14. Seed Phase 6B (Stage 11B) Default Payday Rule so R$ 13.500,00 Salary surfaces live on Overview
+  await repositories.reconciliation.upsertPaydayRule({
+    workspaceId,
+    ownerUserId: userId,
+    visibility: 'PRIVATE',
+    name: 'Salário Mensal',
+    matchPattern: 'SALARIO',
+    minAmountCents: 500_000, // R$ 5.000,00 minimum threshold
+    sourceAccountId: checking.id,
+    prioritizeDrift: false,
+    isActive: true,
+    ipHash: null,
+  });
 
   return {
     repositories,

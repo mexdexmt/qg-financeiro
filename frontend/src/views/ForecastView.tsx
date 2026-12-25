@@ -25,13 +25,19 @@ import { Badge, VisibilityBadge } from '../components/Badge';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { MoneyAmount } from '../components/MoneyAmount';
 import { MoneyInput } from '../components/MoneyInput';
+import type { AppTab } from '../components/TabNav';
 import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { useI18n } from '../i18n/I18nContext';
+import { CashFlowSankeyCard } from './reconciliation/CashFlowSankeyCard';
 
 type HorizonMonths = 6 | 9 | 12;
 
-export function ForecastView() {
+export function ForecastView({
+  onNavigate,
+}: {
+  onNavigate?: (tab: AppTab) => void;
+} = {}) {
   const { activeWorkspace, canWrite } = useAuth();
   const { isPrivacyMasked } = usePrivacy();
   const { t, formatMonthLabel, formatApiError } = useI18n();
@@ -771,6 +777,12 @@ export function ForecastView() {
           </div>
         </aside>
       </div>
+
+      {/* Phase 6B: Interactive Cash-Flow Sankey (%-Only Privacy & Ledger Drill-Down) */}
+      <CashFlowSankeyCard
+        workspaceId={activeWorkspace.id}
+        onNavigate={onNavigate}
+      />
 
       <ConfirmDeleteModal
         isOpen={Boolean(deleteRecurringTarget)}

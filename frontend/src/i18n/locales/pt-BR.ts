@@ -52,6 +52,8 @@ export const ptBR: TranslationDictionary = {
     notesShort: 'Notas',
     openFinance: 'Open Finance',
     openFinanceShort: 'Bancos',
+    intelligence: 'Inteligência',
+    intelligenceShort: 'Regras',
   },
   enums: {
     visibility: {
@@ -290,6 +292,9 @@ export const ptBR: TranslationDictionary = {
     noteImpact: 'Esta nota será removida da sua Central de Notas e dos itens vinculados.',
     planTitle: 'Excluir diretriz do plano?',
     planImpact: 'Esta diretriz estratégica será removida do horizonte selecionado.',
+    ruleTitle: 'Excluir regra de categorização?',
+    ruleImpact:
+      'A regra será desativada permanentemente para futuras execuções. Lançamentos já categorizados no extrato permanecem intactos.',
   },
   familyWizard: {
     personalGroupTitle: 'Uso Individual',
@@ -888,6 +893,47 @@ export const ptBR: TranslationDictionary = {
     errSelectSourceAsset: (currency) => `Selecione uma conta de origem em ${currency}.`,
     errPartialPositive: 'O valor parcial deve ser maior que zero.',
     errPartialExceeds: 'O valor não pode exceder o restante em aberto da fatura.',
+    paymentWheel: {
+      title: 'Simulador de Pagamento da Fatura',
+      subtitle:
+        'Arraste o seletor ou escolha um atalho para simular o impacto de juros rotativos no próximo ciclo.',
+      dialAria: 'Seletor circular do valor de pagamento da fatura',
+      dialValueTextMasked: (pctText) => `${pctText} da fatura (valor oculto por privacidade)`,
+      dialValueTextVisible: (amountText, pctText) => `${amountText} (${pctText} da fatura)`,
+      presetMinimum: 'Mínimo (15%)',
+      presetPartial: 'Parcial (50%)',
+      presetFull: 'Fatura Total (0% juros)',
+      riskZone: {
+        FULL_ZERO_INTEREST: 'Quitação total · 0% juros',
+        PARTIAL_LOW_RISK: 'Parcial · baixo impacto',
+        PARTIAL_HIGH_INTEREST: 'Parcial · juros elevados',
+        MINIMUM_DANGER: 'Risco rotativo máximo',
+      },
+      containmentStatus: {
+        NO_CAP: 'Sem teto configurado',
+        WITHIN_CAP: 'Dentro do teto',
+        NEAR_CAP: 'Próximo do teto',
+        OVER_CAP: 'Acima do teto',
+      },
+      cetRateLabel: (ratePct) => `CET rotativo ${ratePct} a.m.`,
+      nextCycleInterestLabel: 'Juros no próximo ciclo',
+      zeroInterestLabel: 'Zero juros rotativos',
+      savedVsMinLabel: 'Economia vs. mínimo',
+      extraFullSavingsLabel: 'Economia extra ao quitar 100%',
+      payFullToSaveHint: (savingsText) =>
+        `Arraste até 100% para economizar mais ${savingsText} em juros.`,
+      unpaidCarryoverLabel: 'Saldo financiado no rotativo',
+      exitPlanDeltaLabel: 'Plano de Saída do Crédito',
+      exitPlanOnTrack: 'Sem atraso no plano',
+      exitPlanAddsMonths: (months) =>
+        months === 1 ? '+1 mês na saída do crédito' : `+${months} meses na saída do crédito`,
+      exitPlanSavesMonths: (months) =>
+        months === 1 ? '-1 mês (antecipa saída)' : `-${months} meses (antecipa saída)`,
+      containmentCapLabel: (capText) => `Teto de contenção: ${capText}`,
+      syncingServerBadge: 'Atualizando...',
+      keyboardHint: 'Use setas, Page Up/Down, Home ou End no seletor.',
+      minimumTickLabel: 'Mín. 15%',
+    },
   },
   forecast: {
     title: 'Projeção de Fluxo',
@@ -1341,6 +1387,24 @@ export const ptBR: TranslationDictionary = {
       'Já existe uma sincronização em andamento para esta instituição. Aguarde alguns instantes.',
     OPEN_FINANCE_MAPPING_CONFLICT:
       'Conflito ao vincular a reserva: verifique se o balde ou plano selecionado pertence a este espaço e escopo.',
+    TRANSFER_LINK_NOT_FOUND:
+      'Vínculo de transferência interna não encontrado neste espaço financeiro.',
+    TRANSFER_INVALID_PAIR:
+      'Par de transações inválido para transferência interna: os lançamentos devem ser de contas distintas, mesma moeda e valores opostos.',
+    TRANSACTION_RULE_NOT_FOUND:
+      'Regra de categorização automática não encontrada ou já removida.',
+    SUBSCRIPTION_NOT_FOUND:
+      'Assinatura recorrente não encontrada ou indisponível neste espaço.',
+    CATEGORY_BUDGET_NOT_FOUND:
+      'Orçamento de categoria não encontrado neste espaço financeiro.',
+    PAYDAY_SUGGESTION_NOT_FOUND:
+      'Sugestão de distribuição de salário não encontrada ou indisponível neste espaço.',
+    PAYDAY_SUGGESTION_ALREADY_PROCESSED:
+      'Esta entrada salarial já foi distribuída ou dispensada anteriormente.',
+    PAYDAY_NO_ACTIVE_BUCKETS:
+      'Nenhum balde de alocação ativo encontrado. Configure seus baldes em "Baldes e Metas" primeiro.',
+    PAYDAY_INVALID_SPLIT_TOTAL:
+      'A soma das porcentagens de distribuição deve ser exatamente 100,00%.',
     rateLimitWithWait: (seconds) =>
       `Muitas tentativas em sequência. Aguarde ${seconds}s antes de tentar novamente.`,
     rateLimitGeneric: 'Muitas tentativas em sequência. Aguarde um momento e tente novamente.',
@@ -1845,5 +1909,444 @@ export const ptBR: TranslationDictionary = {
       'Mantém o saldo desta reserva atualizado automaticamente a cada webhook ou sincronização.',
     saveMappingCta: 'Salvar mapeamento',
     savingMappingCta: 'Salvando mapeamento...',
+  },
+  intelligence: {
+    title: 'Inteligência Financeira',
+    subtitle:
+      'Reconciliação de transferências, rentabilidade real vs. CDI/IPCA, regras automáticas, radar de assinaturas e orçamentos com rollover.',
+    loadingData: 'Carregando inteligência financeira...',
+    readOnlyHint: 'Somente Titulares e Parceiros podem confirmar transferências, editar regras, assinaturas ou orçamentos.',
+    jumpProfitability: 'Rentabilidade',
+    jumpSankey: 'Fluxo de Caixa',
+    jumpTransfers: 'Transferências',
+    jumpRules: 'Regras',
+    jumpSubscriptions: 'Assinaturas',
+    jumpBudgets: 'Orçamentos',
+
+    alertsStripTitle: 'Alertas Proativos',
+    alertsCountBadge: (count) => (count === 1 ? '1 alerta ativo' : `${count} alertas ativos`),
+    alertSeverity: {
+      HIGH: 'Alta prioridade',
+      MEDIUM: 'Atenção',
+      INFO: 'Informativo',
+    },
+    alertActionCards: 'Ver Cartões',
+    alertActionOpenFinance: 'Ir ao Open Finance',
+    alertActionIntelligence: 'Abrir Inteligência',
+    alertCreditExceededTitle: 'Teto de contenção de crédito ultrapassado',
+    alertCreditExceededDetail: (scope, excessText) =>
+      excessText
+        ? `${scope} ultrapassou o teto mensal em ${excessText}.`
+        : `${scope} ultrapassou o teto mensal definido no Plano de Contenção.`,
+    alertCreditNearTitle: 'Teto de contenção de crédito próximo do limite',
+    alertCreditNearDetail: (scope, pctText) =>
+      pctText
+        ? `${scope} já atingiu ${pctText} do teto mensal configurado.`
+        : `${scope} está próximo do teto mensal configurado.`,
+    alertConsentExpiringTitle: 'Consentimento Open Finance prestes a expirar',
+    alertConsentExpiringDetail: (institution, days) => {
+      const bank = institution ?? 'Uma instituição conectada';
+      if (days !== null) {
+        return days <= 1
+          ? `${bank} expira em menos de 1 dia. Renove para manter a sincronização ativa.`
+          : `${bank} expira em ${days} dias. Renove antes do vencimento.`;
+      }
+      return `${bank} precisa de renovação de consentimento em breve.`;
+    },
+    alertConsentExpiredTitle: 'Consentimento Open Finance expirado',
+    alertConsentExpiredDetail: (institution) =>
+      institution
+        ? `A conexão com ${institution} expirou e pausou a sincronização automática.`
+        : 'Uma ou mais conexões Open Finance expiraram e precisam ser renovadas.',
+    alertSubscriptionHikeTitle: 'Reajuste detectado em assinatura recorrente',
+    alertSubscriptionHikeDetail: (merchant, deltaText) => {
+      if (merchant && deltaText) {
+        return `${merchant} subiu ${deltaText} em relação à cobrança anterior.`;
+      }
+      if (merchant) {
+        return `Detectamos aumento de preço na assinatura ${merchant}.`;
+      }
+      return 'Uma ou mais assinaturas recorrentes sofreram aumento de preço recentemente.';
+    },
+    alertBudgetOverTitle: 'Orçamento mensal ultrapassado',
+    alertBudgetOverDetail: (category, overrunText) => {
+      if (category && overrunText) {
+        return `A categoria ${category} excedeu o limite efetivo em ${overrunText}.`;
+      }
+      if (category) {
+        return `A categoria ${category} ultrapassou o orçamento mensal definido.`;
+      }
+      return 'Uma ou mais categorias ultrapassaram o limite de orçamento deste mês.';
+    },
+    alertUnreconciledTransfersTitle: 'Transferências internas aguardando confirmação',
+    alertUnreconciledTransfersDetail: (count, volumeText) => {
+      if (count !== null && volumeText) {
+        return count === 1
+          ? `1 transferência interna sugerida (${volumeText}) pronta para deduplicar.`
+          : `${count} transferências internas sugeridas (${volumeText}) prontas para deduplicar.`;
+      }
+      if (count !== null) {
+        return count === 1
+          ? '1 transferência interna sugerida pronta para confirmação.'
+          : `${count} transferências internas sugeridas prontas para confirmação.`;
+      }
+      return 'Há possíveis transferências entre suas próprias contas prontas para reconciliação.';
+    },
+    alertDefaultScope: 'Fatura consolidada',
+
+    safeToSpendTitle: 'Livre para Gastar',
+    safeToSpendSubtitle: (monthLabel) => `Liquidez disponível em ${monthLabel} após compromissos`,
+    safeToSpendStatus: {
+      HEALTHY: 'Saudável',
+      TIGHT: 'Apertado',
+      DEFICIT: 'Déficit',
+    },
+    safeToSpendExpandCta: 'Ver fórmula detalhada',
+    safeToSpendCollapseCta: 'Ocultar fórmula',
+    safeToSpendOpenHubCta: 'Abrir Inteligência',
+    safeToSpendFormulaLiquid: 'Saldo líquido em contas',
+    safeToSpendFormulaRecurring: 'Contas recorrentes pendentes',
+    safeToSpendFormulaSubscriptions: 'Assinaturas pendentes no mês',
+    safeToSpendFormulaCards: 'Faturas de cartão em aberto',
+    safeToSpendFormulaBuckets: 'Aportes planejados em baldes',
+    safeToSpendFormulaResult: 'Livre para gastar no mês',
+
+    kpiSafeToSpendTitle: 'Livre para Gastar',
+    kpiRealReturnTitle: 'Retorno Real (acima do IPCA)',
+    kpiPctOfCdiPill: (pctText) => `${pctText} do CDI`,
+    kpiPeriodSub: (months) => `Janela acumulada de ${months} meses`,
+    kpiSubscriptionsTitle: 'Assinaturas Recorrentes',
+    kpiSubscriptionsMonthlySub: 'Custo mensal estimado',
+    kpiSubscriptionsAnnualSub: 'Custo anualizado (12 meses)',
+    kpiPriceHikesPill: (count) =>
+      count === 1 ? '1 reajuste detectado' : `${count} reajustes detectados`,
+    kpiTransfersTitle: 'Transferências Reconciliadas',
+    kpiTransfersConfirmedCount: (count) =>
+      count === 1 ? '1 transferência deduplicada' : `${count} transferências deduplicadas`,
+    kpiTransfersVolumeSub: (volumeText) => `Volume deduplicado: ${volumeText}`,
+    kpiPendingSuggestionsPill: (count) =>
+      count === 1 ? '1 pendente' : `${count} pendentes`,
+    toggleMonthly: 'Mensal',
+    toggleAnnual: 'Anual',
+
+    profitabilityTitle: 'Rentabilidade Real Consolidada vs. CDI & IPCA',
+    profitabilitySubtitle:
+      'Separa aportes líquidos do retorno efetivo da carteira, livre de dupla contagem por transferências internas.',
+    period3m: '3m',
+    period6m: '6m',
+    period12m: '12m',
+    periodSelectorAria: 'Selecionar período de rentabilidade',
+    openingPortfolioLabel: 'Patrimônio inicial',
+    netDepositsLabel: 'Aportes líquidos',
+    effectiveReturnLabel: 'Retorno efetivo',
+    endingPortfolioLabel: 'Patrimônio final',
+    nominalReturnLabel: 'Retorno Nominal',
+    cdiBenchmarkLabel: 'CDI no período',
+    pctOfCdiLabel: '% do CDI',
+    ipcaBenchmarkLabel: 'IPCA no período',
+    realReturnLabel: 'Retorno Real (Fisher)',
+    realReturnSub: 'Acima da inflação (IPCA)',
+    chartTitle: 'Evolução mensal comparativa (Carteira vs. CDI e IPCA)',
+    chartAria: 'Gráfico de barras comparando o retorno mensal da carteira com CDI e IPCA',
+    chartLegendPortfolio: 'Carteira (%)',
+    chartLegendCdi: 'CDI (%)',
+    chartLegendIpca: 'IPCA (%)',
+    chartMaskedHint: 'Modo privacidade ativo — valores reais ocultados na série mensal.',
+    chartEmptyHint: 'Sem pontos mensais suficientes para o período selecionado.',
+    profitabilityFootnote:
+      'Cálculo Modified Dietz em centavos inteiros e pontos-base (bps), descontando transferências internas confirmadas.',
+
+    transfersTitle: 'Reconciliação de Transferências (Deduplicação)',
+    transfersSubtitle:
+      'Identifica automaticamente movimentações espelhadas entre suas próprias contas (ex.: Pix Itaú → Caixinha Mercado Pago) sem alterar o livro-razão imutável.',
+    transfersPendingHeading: (count) =>
+      count === 1 ? '1 sugestão aguardando revisão' : `${count} sugestões aguardando revisão`,
+    transfersConfirmedHeading: (count) =>
+      count === 1 ? '1 transferência confirmada' : `${count} transferências confirmadas`,
+    transfersDismissedHeading: (count) =>
+      count === 1 ? '1 sugestão ignorada' : `${count} sugestões ignoradas`,
+    transfersShowDismissed: 'Mostrar ignoradas',
+    transfersDeduplicatedBadge: (volumeText) => `Deduplicado: ${volumeText}`,
+    transfersEmptyPending:
+      'Nenhuma transferência interna pendente de revisão no momento.',
+    transfersEmptyAll:
+      'Nenhuma transferência interna detectada ainda. Ao movimentar o mesmo valor entre duas contas suas em até ±2 dias, o pareamento aparecerá aqui automaticamente.',
+    transferConfidenceBadge: (pctText) => `Confiança ${pctText}`,
+    transferStatus: {
+      SUGGESTED: 'Sugerida',
+      CONFIRMED: 'Confirmada',
+      DISMISSED: 'Ignorada',
+    },
+    transferConfirmCta: 'Confirmar transferência interna',
+    transferConfirmingCta: 'Confirmando...',
+    transferDismissCta: 'Ignorar',
+    transferDismissingCta: 'Ignorando...',
+    transferConfirmedToast:
+      'Transferência interna confirmada e deduplicada das análises. Livro-razão preservado.',
+    transferDismissedToast: 'Sugestão de transferência marcada como ignorada.',
+    transferConfirmedAt: (dateText) => `Confirmada em ${dateText}`,
+    transferImmutableNote:
+      'Lançamentos contábeis nunca são excluídos: a reconciliação cria uma camada auditável que remove dupla contagem em orçamentos e rentabilidade.',
+
+    rulesTitle: 'Regras de Categorização Automática',
+    rulesSubtitle:
+      'Motor determinístico sem regex (imune a ReDoS) executado por prioridade para padronizar categorias e contrapartes.',
+    rulesNewCta: 'Nova regra',
+    rulesSimulateCta: 'Simular regras (Preview)',
+    rulesSimulatingCta: 'Simulando...',
+    rulesApplyNowCta: 'Aplicar agora',
+    rulesApplyingCta: 'Aplicando...',
+    rulesOnlyUncategorizedLabel: 'Apenas lançamentos sem categoria',
+    rulesEmptyTitle: 'Nenhuma regra automática configurada',
+    rulesEmptyBody:
+      'Crie regras como "Descrição contém UBER → Transporte" para classificar seu extrato em 1 clique após importar CSV/OFX ou sincronizar Open Finance.',
+    rulesActiveCount: (active, total) => `${active} de ${total} ativas`,
+    rulePriorityBadge: (priority) => `Prioridade #${priority}`,
+    ruleAppliedTimes: (count) =>
+      count === 1 ? 'Aplicada 1 vez' : `Aplicada ${count} vezes`,
+    ruleInternalTransferBadge: 'Marca transf. interna',
+    ruleActiveLabel: 'Ativa',
+    rulePausedLabel: 'Pausada',
+    ruleToggleAria: (name) => `Alternar estado ativo da regra ${name}`,
+    ruleEditCta: 'Editar',
+    ruleDeleteCta: 'Excluir',
+    ruleMatchField: {
+      DESCRIPTION: 'Descrição',
+      COUNTERPARTY: 'Contraparte',
+      ANY: 'Descrição ou Contraparte',
+    },
+    ruleMatchOperator: {
+      CONTAINS: 'contém',
+      EXACT: 'igual a',
+      STARTS_WITH: 'começa com',
+    },
+    ruleDirectionFilter: {
+      INFLOW: 'Apenas entradas',
+      OUTFLOW: 'Apenas saídas',
+    },
+    ruleDirectionAny: 'Entradas e saídas',
+    ruleAmountRangeSummary: (minText, maxText) => {
+      if (minText && maxText) return `Valor entre ${minText} e ${maxText}`;
+      if (minText) return `Valor mínimo ${minText}`;
+      if (maxText) return `Valor máximo ${maxText}`;
+      return '';
+    },
+    previewBannerTitle: (matchedCount) =>
+      matchedCount === 1
+        ? 'Simulação concluída: 1 lançamento correspondente encontrado'
+        : `Simulação concluída: ${matchedCount} lançamentos correspondentes encontrados`,
+    previewBannerEmpty:
+      'Simulação concluída: nenhum lançamento pendente corresponde às regras ativas com o filtro selecionado.',
+    previewApplyFromBannerCta: 'Aplicar alterações agora',
+    previewDismissCta: 'Fechar simulação',
+    previewColTransaction: 'Lançamento',
+    previewColRule: 'Regra vencedora',
+    previewColResult: 'Categoria / Contraparte',
+    rulesAppliedToast: (updated, matched) =>
+      `Regras aplicadas: ${updated} de ${matched} lançamentos atualizados com sucesso.`,
+    ruleCreatedToast: (name) => `Regra "${name}" criada com sucesso.`,
+    ruleUpdatedToast: (name) => `Regra "${name}" atualizada com sucesso.`,
+    ruleDeletedToast: 'Regra removida com sucesso.',
+    ruleModalCreateTitle: 'Nova Regra de Categorização',
+    ruleModalEditTitle: 'Editar Regra de Categorização',
+    ruleModalSubtitle:
+      'Regras são avaliadas em ordem crescente de prioridade (1 executa antes de 100).',
+    ruleNameLabel: 'Nome da regra',
+    ruleNamePlaceholder: 'Ex.: Corridas Uber → Transporte',
+    rulePriorityLabel: 'Prioridade (1 a 10.000)',
+    rulePriorityHint: 'Quanto menor o número, maior a prioridade.',
+    ruleMatchFieldLabel: 'Campo analisado',
+    ruleMatchOperatorLabel: 'Condição determinística',
+    ruleMatchPatternLabel: 'Texto a combinar',
+    ruleMatchPatternPlaceholder: 'Ex.: UBER TRIP ou NETFLIX',
+    ruleNoRegexHint: 'Comparação textual exata sem maiúsculas/minúsculas (zero regex).',
+    ruleDirectionLabel: 'Direção do fluxo',
+    ruleMinAmountLabel: 'Valor mínimo (opcional)',
+    ruleMaxAmountLabel: 'Valor máximo (opcional)',
+    ruleAmountOptionalHint: 'Deixe R$ 0,00 para não restringir por valor.',
+    ruleTargetCategoryLabel: 'Categoria de destino',
+    ruleCustomCategoryLabel: 'Nome da categoria personalizada',
+    ruleCustomCategoryPlaceholder: 'Ex.: Assinaturas Digitais',
+    ruleTargetCounterpartyLabel: 'Padronizar contraparte (opcional)',
+    ruleTargetCounterpartyPlaceholder: 'Ex.: Uber, Netflix, iFood...',
+    ruleMarkTransferLabel: 'Sinalizar como transferência interna',
+    ruleMarkTransferHint:
+      'Auxilia o motor de reconciliação a identificar movimentações entre contas próprias.',
+    ruleVisibilityLabel: 'Visibilidade neste espaço',
+    ruleSaveCreateCta: 'Criar regra',
+    ruleSaveEditCta: 'Salvar alterações',
+    ruleSavingCta: 'Salvando...',
+    errRuleName: 'Informe um nome para a regra.',
+    errRulePattern: 'Informe o padrão de texto para correspondência.',
+    errRuleCategory: 'Selecione ou digite uma categoria de destino.',
+    errRulePriority: 'A prioridade deve estar entre 1 e 10.000.',
+    errRuleAmountBounds: 'O valor mínimo não pode ser maior que o valor máximo.',
+
+    subscriptionsTitle: 'Radar de Assinaturas Recorrentes',
+    subscriptionsSubtitle:
+      'Detecta cobranças periódicas automaticamente, projeta o custo anualizado e alerta sobre aumentos de preço.',
+    subscriptionsShowIgnored: 'Mostrar ignoradas',
+    subscriptionsBadgeShort: 'R',
+    subscriptionsEmptyTitle: 'Nenhuma assinatura recorrente detectada ainda',
+    subscriptionsEmptyBody:
+      'Quando identificarmos 2 ou mais cobranças recorrentes (semanais, mensais ou anuais) do mesmo serviço no extrato, elas aparecerão aqui.',
+    subscriptionCadence: {
+      WEEKLY: 'Semanal',
+      MONTHLY: 'Mensal',
+      ANNUAL: 'Anual',
+    },
+    subscriptionStatus: {
+      SUGGESTED: 'Sugerida',
+      CONFIRMED: 'Confirmada',
+      IGNORED: 'Ignorada',
+      CANCELLED: 'Cancelada',
+    },
+    subscriptionNextDue: (dateText) => `Próxima cobrança: ${dateText}`,
+    subscriptionLastSeen: (dateText) => `Última vez: ${dateText}`,
+    subscriptionExpectedDay: (day) => `Dia típico ${day}`,
+    subscriptionPriceHikeBadge: (deltaText) => `Reajuste ${deltaText}`,
+    subscriptionAnnualLabel: 'ano',
+    subscriptionPerCycleLabel: 'ciclo',
+    subscriptionConfirmCta: 'Confirmar',
+    subscriptionIgnoreCta: 'Ignorar',
+    subscriptionCancelCta: 'Cancelar assinatura',
+    subscriptionUpdatedToast: (name) => `Assinatura "${name}" atualizada.`,
+
+    budgetsTitle: 'Orçamentos por Categoria com Rollover',
+    budgetsSubtitle:
+      'Defina tetos mensais por categoria e ative o rollover para acumular sobras de meses anteriores no limite disponível.',
+    budgetsPrevMonthAria: 'Mês anterior',
+    budgetsNextMonthAria: 'Próximo mês',
+    budgetsNewCta: 'Novo orçamento',
+    budgetsEditCta: 'Ajustar',
+    budgetsTotalSpentLabel: 'Total gasto no mês',
+    budgetsTotalLimitLabel: 'Limite efetivo total',
+    budgetsEmptyTitle: 'Nenhum orçamento por categoria configurado',
+    budgetsEmptyBody:
+      'Crie limites mensais para Alimentação, Lazer ou Moradia e ative o Rollover opcional para levar saldos não utilizados para o mês seguinte.',
+    budgetMonthlyBaseLabel: 'Limite mensal base',
+    budgetEffectiveLimitLabel: 'Limite efetivo',
+    budgetSpentLabel: 'Gasto no mês',
+    budgetRemainingLabel: 'Disponível',
+    budgetOverrunLabel: 'Excedido em',
+    budgetRolloverBadge: (carryoverText) => `+${carryoverText} acumulados (rollover)`,
+    budgetRolloverEnabledTag: 'Rollover ativo',
+    budgetRolloverCapInline: (capText) => `Teto rollover: ${capText}`,
+    budgetOverLimitBadge: 'Acima do limite',
+    budgetModalCreateTitle: 'Configurar Orçamento de Categoria',
+    budgetModalEditTitle: 'Editar Orçamento de Categoria',
+    budgetModalSubtitle:
+      'Gastos são calculados automaticamente a partir das saídas deduplicadas na categoria.',
+    budgetCategoryLabel: 'Categoria',
+    budgetCustomCategoryLabel: 'Categoria personalizada',
+    budgetCustomCategoryPlaceholder: 'Ex.: Assinaturas, Pets, Viagens...',
+    budgetMonthlyLimitLabel: 'Limite mensal',
+    budgetRolloverToggleLabel: 'Ativar Rollover (acumular sobras)',
+    budgetRolloverToggleHint:
+      'Transfere automaticamente o saldo positivo não gasto do mês anterior para o limite efetivo deste mês.',
+    budgetRolloverCapLabel: 'Teto máximo de rollover (opcional)',
+    budgetRolloverCapHint: 'Deixe R$ 0,00 para acumular sobras sem teto adicional.',
+    budgetEffectiveFromLabel: 'Vigente a partir do mês (AAAA-MM)',
+    budgetVisibilityLabel: 'Visibilidade neste espaço',
+    budgetSaveCta: 'Salvar orçamento',
+    budgetSavingCta: 'Salvando...',
+    budgetSavedToast: (categoryLabel) => `Orçamento de "${categoryLabel}" salvo com sucesso.`,
+    errBudgetCategory: 'Informe uma categoria válida.',
+    errBudgetLimitPositive: 'O limite mensal deve ser maior que zero.',
+    errBudgetMonthFormat: 'Informe um mês válido no formato AAAA-MM.',
+
+    paydaySorter: {
+      bannerBadge: 'Distribuição Inteligente',
+      bannerHeadlinePrefix: 'Salário de',
+      bannerHeadlineSuffix: 'identificado — Distribuir em 1 clique nos seus Baldes?',
+      bannerSourceMeta: (accountName, dateText) => `Recebido em ${accountName} · ${dateText}`,
+      bannerMoreCount: (extraCount) =>
+        extraCount === 1 ? '+1 outra entrada pendente' : `+${extraCount} outras entradas pendentes`,
+      sortNowCta: 'Distribuir agora',
+      dismissCta: 'Dispensar',
+      dismissingCta: 'Dispensando...',
+      modalTitle: 'Distribuir Salário nos Baldes',
+      modalSubtitle: (description, dateText) => `${description} · Recebido em ${dateText}`,
+      sourceAccountLabel: 'Conta de origem',
+      paydayDateLabel: 'Data do crédito',
+      incomingAmountLabel: 'Valor identificado',
+      prioritizeDriftLabel: 'Priorizar rebalanceamento de drift',
+      prioritizeDriftHint:
+        'Reforça automaticamente os baldes abaixo da meta percentual, conservando cada centavo.',
+      standardModeBadge: 'Regra padrão (meta)',
+      driftModeBadge: 'Rebalanceamento de drift ativo',
+      allocationsHeading: 'Distribuição exata por balde',
+      driftUnderBadge: (pctText) => `Abaixo ${pctText}`,
+      driftOverBadge: (pctText) => `Acima ${pctText}`,
+      driftOnTargetBadge: 'Na meta',
+      targetWeightInline: (pctText) => `Meta ${pctText}`,
+      adjustedWeightInline: (targetPct, effectivePct) => `Meta ${targetPct} → ${effectivePct}`,
+      retainedInSourceBadge: 'Permanece na conta origem',
+      unlinkedAccountBadge: 'Sem conta vinculada',
+      totalConservationLabel: 'Conservação total (100%)',
+      saveAsDefaultLabel: 'Salvar como padrão mensal',
+      saveAsDefaultHint:
+        'Memoriza esta preferência de rebalanceamento para futuros créditos salariais neste espaço.',
+      applyDistributionCta: 'Aplicar distribuição',
+      applyingDistributionCta: 'Aplicando...',
+      noBucketsHint:
+        'Configure pelo menos um balde de alocação (soma 100%) para distribuir seu salário automaticamente.',
+      configureBucketsCta: 'Configurar Baldes',
+      appliedToast: (amountFormatted) =>
+        `Salário de ${amountFormatted} distribuído nos seus Baldes com sucesso.`,
+      appliedReplayToast: (amountFormatted) =>
+        `Distribuição de ${amountFormatted} confirmada (execução idempotente preservada).`,
+      dismissedToast: 'Sugestão de distribuição dispensada.',
+    },
+
+    sankey: {
+      title: 'Fluxo de Caixa Interativo (Sankey)',
+      subtitle:
+        'Visualize como sua renda se distribui entre despesas, faturas, reservas e poupança líquida — livre de transferências internas.',
+      period1m: '1m',
+      period3m: '3m',
+      period6m: '6m',
+      period12m: '12m',
+      periodSelectorAria: 'Selecionar período do diagrama de fluxo de caixa',
+      excludedTransfersBadge: (count) =>
+        count === 1
+          ? '1 transferência interna deduplicada'
+          : `${count} transferências internas deduplicadas`,
+      zeroTransfersBadge: '0 transferências internas duplicadas',
+      percentPrivacyLabel: '% Privacidade',
+      percentPrivacyActiveTooltip:
+        'Valores em moeda ocultos; apenas proporções percentuais visíveis.',
+      percentPrivacyGlobalHint:
+        'Modo Privacidade global ativo — valores monetários permanecem mascarados.',
+      percentPrivacyActiveBanner:
+        'Modo % Privacidade ativo: valores monetários mascarados, proporções reais preservadas.',
+      totalInflowLabel: 'Entradas no período',
+      totalOutflowLabel: 'Saídas no período',
+      netSavingsLabel: 'Poupança líquida',
+      savingsRateLabel: 'Taxa de poupança',
+      colInflows: 'Origens',
+      colPool: 'Renda Consolidada',
+      colDestinations: 'Destinos',
+      poolDefaultLabel: 'Renda Consolidada',
+      netSavingsNodeLabel: 'Poupança Líquida',
+      deficitNodeLabel: 'Déficit do Período',
+      chartAria:
+        'Diagrama Sankey interativo mostrando fluxos de entradas, renda consolidada e destinos de gastos e poupança',
+      emptyTitle: 'Sem movimentações suficientes para o diagrama',
+      emptyBody:
+        'Registre receitas, despesas ou importe um extrato neste período para visualizar o fluxo completo do seu dinheiro.',
+      loadingData: 'Calculando fluxos de caixa...',
+      hoverInspectorPrompt: 'Passe o mouse sobre um nó ou faixa para detalhar; clique para abrir o extrato.',
+      drillDownHint: 'Clique para ver lançamentos no extrato',
+      openLedgerCta: 'Abrir Extrato',
+      nodeAria: (label, sharePct, amountText) => `${label}: ${sharePct} (${amountText})`,
+      linkAria: (source, target, sharePct) => `Fluxo de ${source} para ${target}: ${sharePct}`,
+      legendIncome: 'Receitas',
+      legendExpense: 'Despesas',
+      legendCard: 'Cartões',
+      legendReserve: 'Reservas',
+      legendNetSavings: 'Poupança Líquida',
+      legendDeficit: 'Déficit',
+    },
   },
 };

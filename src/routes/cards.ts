@@ -1,5 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import type { BillingYearMonth } from '../domain/billing-cycle';
+import {
+  CreditPayoffError,
+  MAX_MONTHLY_REVOLVING_RATE_BPS,
+  MIN_MONTHLY_REVOLVING_RATE_BPS,
+  simulateStatementPayoff,
+} from '../domain/credit-payoff';
 import {
   CARD_SKINS,
   MAX_EXIT_PLAN_MONTHS,
@@ -161,6 +168,22 @@ const payStatementBodySchema = z
     amount_cents: positiveCentsSchema.optional(),
     effective_date: boundedEffectiveDateSchema.optional(),
     memo: z.string().max(255).nullable().optional().default(null),
+  })
+  .strict();
+
+const simulateStatementPaymentBodySchema = z
+  .object({
+    proposed_payment_cents: nonNegativePlanCentsSchema,
+    monthly_revolving_rate_bps: z
+      .number()
+      .refine(
+        (v) =>
+          Number.isSafeInteger(v) &&
+          v >= MIN_MONTHLY_REVOLVING_RATE_BPS &&
+          v <= MAX_MONTHLY_REVOLVING_RATE_BPS,
+        `monthly_revolving_rate_bps must be an integer between ${MIN_MONTHLY_REVOLVING_RATE_BPS} and ${MAX_MONTHLY_REVOLVING_RATE_BPS}`,
+      )
+      .optional(),
   })
   .strict();
 
@@ -814,6 +837,108 @@ export function createCardsRouter(options: CardsRouterOptions): Router {
       }
 
       res.status(201).json(serializeStatementPayment(result.payment));
+    }),
+  );
+
+  // Phase 11B (Stage 11B): Interactive Card Payment Wheel — read-only revolving payoff simulator
+  router.post(
+    '/:cardId/statements/:statementId/simulate-payment',
+    asyncHandler(async (req, res) => {
+      const auth = req.auth;
+      if (auth === undefined) {
+        throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+
+      const params = parseWithSchema(cardStatementParamSchema, req.params);
+      const body = parseWithSchema(simulateStatementPaymentBodySchema, req.body);
+
+      // Enforces workspace membership & card visibility (stealth 404 on cross-workspace / foreign PRIVATE)
+      const statementsResult = await cardsRepo.listCardStatements({
+        cardId: params.cardId,
+        userId: auth.userId,
+      });
+
+      const stmt = statementsResult.statements.find((s) => s.id === params.statementId);
+      if (stmt === undefined) {
+        throw new HttpError(404, 'STATEMENT_NOT_FOUND', 'Credit card statement not found');
+      }
+
+      let containmentCapCents: number | null = null;
+      let exitPlanMonthlyCapCents: number | null = null;
+
+      if (phase3bRepo !== undefined) {
+        const [containmentResp, exitPlanResp] = await Promise.all([
+          phase3bRepo.getContainmentPlan({
+            workspaceId: statementsResult.workspaceId,
+            userId: auth.userId,
+            month: stmt.statementMonth as BillingYearMonth,
+            currency: statementsResult.currency,
+          }),
+          phase3bRepo.getCreditExitPlan({
+            workspaceId: statementsResult.workspaceId,
+            userId: auth.userId,
+            currency: statementsResult.currency,
+          }),
+        ]);
+
+        const cardEval = containmentResp.evaluation?.cards.find(
+          (c) => c.cardId === params.cardId,
+        );
+        containmentCapCents =
+          cardEval?.monthlyCeilingCents ??
+          containmentResp.plan?.globalMonthlyCeilingCents ??
+          null;
+        exitPlanMonthlyCapCents = exitPlanResp.plan?.monthlyCreditCapCents ?? null;
+      }
+
+      if (containmentCapCents === null) {
+        const visibleCards = await cardsRepo.listVisibleCards({
+          workspaceId: statementsResult.workspaceId,
+          userId: auth.userId,
+          includeArchived: true,
+        });
+        const cardRecord = visibleCards.find((c) => c.id === params.cardId);
+        containmentCapCents = cardRecord?.monthlyCeilingCents ?? null;
+      }
+
+      let simulation;
+      try {
+        simulation = simulateStatementPayoff({
+          statementTotalCents: stmt.totalCents,
+          alreadyPaidCents: stmt.paidCents,
+          statementRemainingCents: stmt.remainingCents,
+          proposedPaymentCents: body.proposed_payment_cents,
+          monthlyRevolvingRateBps: body.monthly_revolving_rate_bps,
+          containmentCapCents,
+          exitPlanMonthlyCapCents,
+        });
+      } catch (err) {
+        if (err instanceof CreditPayoffError) {
+          throw new HttpError(400, 'VALIDATION_ERROR', err.message);
+        }
+        throw err;
+      }
+
+      res.status(200).json({
+        card_id: params.cardId,
+        statement_id: stmt.id,
+        currency: statementsResult.currency,
+        statement_total_cents: simulation.statement_total_cents,
+        already_paid_cents: simulation.already_paid_cents,
+        remaining_due_cents: simulation.remaining_due_cents,
+        minimum_payment_cents: simulation.minimum_payment_cents,
+        proposed_payment_cents: simulation.proposed_payment_cents,
+        unpaid_balance_cents: simulation.unpaid_balance_cents,
+        payment_ratio_bps: simulation.payment_ratio_bps,
+        monthly_revolving_rate_bps: simulation.monthly_revolving_rate_bps,
+        next_cycle_revolving_interest_cents: simulation.next_cycle_revolving_interest_cents,
+        interest_avoided_vs_minimum_cents: simulation.interest_avoided_vs_minimum_cents,
+        full_payoff_additional_savings_cents: simulation.full_payoff_additional_savings_cents,
+        containment_cap_cents: simulation.containment_cap_cents,
+        containment_status: simulation.containment_status,
+        estimated_exit_months_delta: simulation.estimated_exit_months_delta,
+        risk_zone: simulation.risk_zone,
+      });
     }),
   );
 

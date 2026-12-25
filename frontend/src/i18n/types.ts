@@ -9,6 +9,7 @@ import type {
   HomeModuleId,
   InstallmentItemStatus,
   InstallmentPlanStatus,
+  InternalTransferStatus,
   InviteStatus,
   MonthlyInvoiceAggregateStatus,
   NoteHorizon,
@@ -22,7 +23,16 @@ import type {
   OpenFinanceProvider,
   OpenFinanceRevokeReason,
   OpenFinanceSyncEventStatus,
+  ProactiveAlertSeverity,
+  SafeToSpendStatus,
+  StatementContainmentStatus,
+  StatementPaymentRiskZone,
   StatementStatus,
+  SubscriptionCadence,
+  SubscriptionStatus,
+  TransactionRuleDirectionFilter,
+  TransactionRuleMatchField,
+  TransactionRuleMatchOperator,
   Visibility,
   WorkspaceRole,
   WorkspaceType,
@@ -81,6 +91,8 @@ export interface TranslationDictionary {
     notesShort: string;
     openFinance: string;
     openFinanceShort: string;
+    intelligence: string;
+    intelligenceShort: string;
   };
   enums: {
     visibility: Record<Visibility, string>;
@@ -220,6 +232,8 @@ export interface TranslationDictionary {
     noteImpact: string;
     planTitle: string;
     planImpact: string;
+    ruleTitle: string;
+    ruleImpact: string;
   };
   familyWizard: {
     // ProfileDrawer clean family section
@@ -798,6 +812,34 @@ export interface TranslationDictionary {
     errSelectSourceAsset: (currency: string) => string;
     errPartialPositive: string;
     errPartialExceeds: string;
+    // Phase 6B: Interactive Statement Payment Wheel
+    paymentWheel: {
+      title: string;
+      subtitle: string;
+      dialAria: string;
+      dialValueTextMasked: (pctText: string) => string;
+      dialValueTextVisible: (amountText: string, pctText: string) => string;
+      presetMinimum: string;
+      presetPartial: string;
+      presetFull: string;
+      riskZone: Record<StatementPaymentRiskZone, string>;
+      containmentStatus: Record<StatementContainmentStatus, string>;
+      cetRateLabel: (ratePct: string) => string;
+      nextCycleInterestLabel: string;
+      zeroInterestLabel: string;
+      savedVsMinLabel: string;
+      extraFullSavingsLabel: string;
+      payFullToSaveHint: (savingsText: string) => string;
+      unpaidCarryoverLabel: string;
+      exitPlanDeltaLabel: string;
+      exitPlanOnTrack: string;
+      exitPlanAddsMonths: (months: number) => string;
+      exitPlanSavesMonths: (months: number) => string;
+      containmentCapLabel: (capText: string) => string;
+      syncingServerBadge: string;
+      keyboardHint: string;
+      minimumTickLabel: string;
+    };
   };
   forecast: {
     title: string;
@@ -1203,6 +1245,17 @@ export interface TranslationDictionary {
     OPEN_FINANCE_WEBHOOK_TIMESTAMP_EXPIRED: string;
     OPEN_FINANCE_SYNC_IN_PROGRESS: string;
     OPEN_FINANCE_MAPPING_CONFLICT: string;
+    // Phase 6A (Stage 11A) Reconciliation, Rules, Subscriptions & Budgets semantic error codes
+    TRANSFER_LINK_NOT_FOUND: string;
+    TRANSFER_INVALID_PAIR: string;
+    TRANSACTION_RULE_NOT_FOUND: string;
+    SUBSCRIPTION_NOT_FOUND: string;
+    CATEGORY_BUDGET_NOT_FOUND: string;
+    // Phase 6B (Stage 11B) Contextual Salary Sorter semantic error codes
+    PAYDAY_SUGGESTION_NOT_FOUND: string;
+    PAYDAY_SUGGESTION_ALREADY_PROCESSED: string;
+    PAYDAY_NO_ACTIVE_BUCKETS: string;
+    PAYDAY_INVALID_SPLIT_TOTAL: string;
     rateLimitWithWait: (seconds: number) => string;
     rateLimitGeneric: string;
     validationPrefix: (summary: string) => string;
@@ -1611,5 +1664,330 @@ export interface TranslationDictionary {
     autoSyncHint: string;
     saveMappingCta: string;
     savingMappingCta: string;
+  };
+  intelligence: {
+    // View header & jump pills
+    title: string;
+    subtitle: string;
+    loadingData: string;
+    readOnlyHint: string;
+    jumpProfitability: string;
+    jumpSankey: string;
+    jumpTransfers: string;
+    jumpRules: string;
+    jumpSubscriptions: string;
+    jumpBudgets: string;
+
+    // Overview & Hub: Proactive Alerts
+    alertsStripTitle: string;
+    alertsCountBadge: (count: number) => string;
+    alertSeverity: Record<ProactiveAlertSeverity, string>;
+    alertActionCards: string;
+    alertActionOpenFinance: string;
+    alertActionIntelligence: string;
+    alertCreditExceededTitle: string;
+    alertCreditExceededDetail: (scope: string, excessText: string | null) => string;
+    alertCreditNearTitle: string;
+    alertCreditNearDetail: (scope: string, pctText: string | null) => string;
+    alertConsentExpiringTitle: string;
+    alertConsentExpiringDetail: (institution: string | null, days: number | null) => string;
+    alertConsentExpiredTitle: string;
+    alertConsentExpiredDetail: (institution: string | null) => string;
+    alertSubscriptionHikeTitle: string;
+    alertSubscriptionHikeDetail: (merchant: string | null, deltaText: string | null) => string;
+    alertBudgetOverTitle: string;
+    alertBudgetOverDetail: (category: string | null, overrunText: string | null) => string;
+    alertUnreconciledTransfersTitle: string;
+    alertUnreconciledTransfersDetail: (count: number | null, volumeText: string | null) => string;
+    alertDefaultScope: string;
+
+    // Overview & Hub: Safe-to-Spend ("Livre para Gastar")
+    safeToSpendTitle: string;
+    safeToSpendSubtitle: (monthLabel: string) => string;
+    safeToSpendStatus: Record<SafeToSpendStatus, string>;
+    safeToSpendExpandCta: string;
+    safeToSpendCollapseCta: string;
+    safeToSpendOpenHubCta: string;
+    safeToSpendFormulaLiquid: string;
+    safeToSpendFormulaRecurring: string;
+    safeToSpendFormulaSubscriptions: string;
+    safeToSpendFormulaCards: string;
+    safeToSpendFormulaBuckets: string;
+    safeToSpendFormulaResult: string;
+
+    // KPI Strip
+    kpiSafeToSpendTitle: string;
+    kpiRealReturnTitle: string;
+    kpiPctOfCdiPill: (pctText: string) => string;
+    kpiPeriodSub: (months: number) => string;
+    kpiSubscriptionsTitle: string;
+    kpiSubscriptionsMonthlySub: string;
+    kpiSubscriptionsAnnualSub: string;
+    kpiPriceHikesPill: (count: number) => string;
+    kpiTransfersTitle: string;
+    kpiTransfersConfirmedCount: (count: number) => string;
+    kpiTransfersVolumeSub: (volumeText: string) => string;
+    kpiPendingSuggestionsPill: (count: number) => string;
+    toggleMonthly: string;
+    toggleAnnual: string;
+
+    // Section 1: Consolidated Real Profitability vs. CDI & IPCA
+    profitabilityTitle: string;
+    profitabilitySubtitle: string;
+    period3m: string;
+    period6m: string;
+    period12m: string;
+    periodSelectorAria: string;
+    openingPortfolioLabel: string;
+    netDepositsLabel: string;
+    effectiveReturnLabel: string;
+    endingPortfolioLabel: string;
+    nominalReturnLabel: string;
+    cdiBenchmarkLabel: string;
+    pctOfCdiLabel: string;
+    ipcaBenchmarkLabel: string;
+    realReturnLabel: string;
+    realReturnSub: string;
+    chartTitle: string;
+    chartAria: string;
+    chartLegendPortfolio: string;
+    chartLegendCdi: string;
+    chartLegendIpca: string;
+    chartMaskedHint: string;
+    chartEmptyHint: string;
+    profitabilityFootnote: string;
+
+    // Section 2: Transfer Reconciliation ("Deduplicação")
+    transfersTitle: string;
+    transfersSubtitle: string;
+    transfersPendingHeading: (count: number) => string;
+    transfersConfirmedHeading: (count: number) => string;
+    transfersDismissedHeading: (count: number) => string;
+    transfersShowDismissed: string;
+    transfersDeduplicatedBadge: (volumeText: string) => string;
+    transfersEmptyPending: string;
+    transfersEmptyAll: string;
+    transferConfidenceBadge: (pctText: string) => string;
+    transferStatus: Record<InternalTransferStatus, string>;
+    transferConfirmCta: string;
+    transferConfirmingCta: string;
+    transferDismissCta: string;
+    transferDismissingCta: string;
+    transferConfirmedToast: string;
+    transferDismissedToast: string;
+    transferConfirmedAt: (dateText: string) => string;
+    transferImmutableNote: string;
+
+    // Section 3: Auto-Categorization Rules
+    rulesTitle: string;
+    rulesSubtitle: string;
+    rulesNewCta: string;
+    rulesSimulateCta: string;
+    rulesSimulatingCta: string;
+    rulesApplyNowCta: string;
+    rulesApplyingCta: string;
+    rulesOnlyUncategorizedLabel: string;
+    rulesEmptyTitle: string;
+    rulesEmptyBody: string;
+    rulesActiveCount: (active: number, total: number) => string;
+    rulePriorityBadge: (priority: number) => string;
+    ruleAppliedTimes: (count: number) => string;
+    ruleInternalTransferBadge: string;
+    ruleActiveLabel: string;
+    rulePausedLabel: string;
+    ruleToggleAria: (name: string) => string;
+    ruleEditCta: string;
+    ruleDeleteCta: string;
+    ruleMatchField: Record<TransactionRuleMatchField, string>;
+    ruleMatchOperator: Record<TransactionRuleMatchOperator, string>;
+    ruleDirectionFilter: Record<TransactionRuleDirectionFilter, string>;
+    ruleDirectionAny: string;
+    ruleAmountRangeSummary: (minText: string | null, maxText: string | null) => string;
+    // Dry-run Preview
+    previewBannerTitle: (matchedCount: number) => string;
+    previewBannerEmpty: string;
+    previewApplyFromBannerCta: string;
+    previewDismissCta: string;
+    previewColTransaction: string;
+    previewColRule: string;
+    previewColResult: string;
+    rulesAppliedToast: (updated: number, matched: number) => string;
+    ruleCreatedToast: (name: string) => string;
+    ruleUpdatedToast: (name: string) => string;
+    ruleDeletedToast: string;
+    // Rule Editor Modal
+    ruleModalCreateTitle: string;
+    ruleModalEditTitle: string;
+    ruleModalSubtitle: string;
+    ruleNameLabel: string;
+    ruleNamePlaceholder: string;
+    rulePriorityLabel: string;
+    rulePriorityHint: string;
+    ruleMatchFieldLabel: string;
+    ruleMatchOperatorLabel: string;
+    ruleMatchPatternLabel: string;
+    ruleMatchPatternPlaceholder: string;
+    ruleNoRegexHint: string;
+    ruleDirectionLabel: string;
+    ruleMinAmountLabel: string;
+    ruleMaxAmountLabel: string;
+    ruleAmountOptionalHint: string;
+    ruleTargetCategoryLabel: string;
+    ruleCustomCategoryLabel: string;
+    ruleCustomCategoryPlaceholder: string;
+    ruleTargetCounterpartyLabel: string;
+    ruleTargetCounterpartyPlaceholder: string;
+    ruleMarkTransferLabel: string;
+    ruleMarkTransferHint: string;
+    ruleVisibilityLabel: string;
+    ruleSaveCreateCta: string;
+    ruleSaveEditCta: string;
+    ruleSavingCta: string;
+    errRuleName: string;
+    errRulePattern: string;
+    errRuleCategory: string;
+    errRulePriority: string;
+    errRuleAmountBounds: string;
+
+    // Section 4A: Subscriptions Radar
+    subscriptionsTitle: string;
+    subscriptionsSubtitle: string;
+    subscriptionsShowIgnored: string;
+    subscriptionsBadgeShort: string;
+    subscriptionsEmptyTitle: string;
+    subscriptionsEmptyBody: string;
+    subscriptionCadence: Record<SubscriptionCadence, string>;
+    subscriptionStatus: Record<SubscriptionStatus, string>;
+    subscriptionNextDue: (dateText: string) => string;
+    subscriptionLastSeen: (dateText: string) => string;
+    subscriptionExpectedDay: (day: number) => string;
+    subscriptionPriceHikeBadge: (deltaText: string) => string;
+    subscriptionAnnualLabel: string;
+    subscriptionPerCycleLabel: string;
+    subscriptionConfirmCta: string;
+    subscriptionIgnoreCta: string;
+    subscriptionCancelCta: string;
+    subscriptionUpdatedToast: (name: string) => string;
+
+    // Section 4B: Per-Category Rollover Budgets
+    budgetsTitle: string;
+    budgetsSubtitle: string;
+    budgetsPrevMonthAria: string;
+    budgetsNextMonthAria: string;
+    budgetsNewCta: string;
+    budgetsEditCta: string;
+    budgetsTotalSpentLabel: string;
+    budgetsTotalLimitLabel: string;
+    budgetsEmptyTitle: string;
+    budgetsEmptyBody: string;
+    budgetMonthlyBaseLabel: string;
+    budgetEffectiveLimitLabel: string;
+    budgetSpentLabel: string;
+    budgetRemainingLabel: string;
+    budgetOverrunLabel: string;
+    budgetRolloverBadge: (carryoverText: string) => string;
+    budgetRolloverEnabledTag: string;
+    budgetRolloverCapInline: (capText: string) => string;
+    budgetOverLimitBadge: string;
+    budgetModalCreateTitle: string;
+    budgetModalEditTitle: string;
+    budgetModalSubtitle: string;
+    budgetCategoryLabel: string;
+    budgetCustomCategoryLabel: string;
+    budgetCustomCategoryPlaceholder: string;
+    budgetMonthlyLimitLabel: string;
+    budgetRolloverToggleLabel: string;
+    budgetRolloverToggleHint: string;
+    budgetRolloverCapLabel: string;
+    budgetRolloverCapHint: string;
+    budgetEffectiveFromLabel: string;
+    budgetVisibilityLabel: string;
+    budgetSaveCta: string;
+    budgetSavingCta: string;
+    budgetSavedToast: (categoryLabel: string) => string;
+    errBudgetCategory: string;
+    errBudgetLimitPositive: string;
+    errBudgetMonthFormat: string;
+
+    // Phase 6B (Stage 11B): Contextual Salary Sorter
+    paydaySorter: {
+      bannerBadge: string;
+      bannerHeadlinePrefix: string;
+      bannerHeadlineSuffix: string;
+      bannerSourceMeta: (accountName: string, dateText: string) => string;
+      bannerMoreCount: (extraCount: number) => string;
+      sortNowCta: string;
+      dismissCta: string;
+      dismissingCta: string;
+      modalTitle: string;
+      modalSubtitle: (description: string, dateText: string) => string;
+      sourceAccountLabel: string;
+      paydayDateLabel: string;
+      incomingAmountLabel: string;
+      prioritizeDriftLabel: string;
+      prioritizeDriftHint: string;
+      standardModeBadge: string;
+      driftModeBadge: string;
+      allocationsHeading: string;
+      driftUnderBadge: (pctText: string) => string;
+      driftOverBadge: (pctText: string) => string;
+      driftOnTargetBadge: string;
+      targetWeightInline: (pctText: string) => string;
+      adjustedWeightInline: (targetPct: string, effectivePct: string) => string;
+      retainedInSourceBadge: string;
+      unlinkedAccountBadge: string;
+      totalConservationLabel: string;
+      saveAsDefaultLabel: string;
+      saveAsDefaultHint: string;
+      applyDistributionCta: string;
+      applyingDistributionCta: string;
+      noBucketsHint: string;
+      configureBucketsCta: string;
+      appliedToast: (amountFormatted: string) => string;
+      appliedReplayToast: (amountFormatted: string) => string;
+      dismissedToast: string;
+    };
+
+    // Phase 6B (Stage 11B): Interactive Cash-Flow Sankey (%-Only Privacy)
+    sankey: {
+      title: string;
+      subtitle: string;
+      period1m: string;
+      period3m: string;
+      period6m: string;
+      period12m: string;
+      periodSelectorAria: string;
+      excludedTransfersBadge: (count: number) => string;
+      zeroTransfersBadge: string;
+      percentPrivacyLabel: string;
+      percentPrivacyActiveTooltip: string;
+      percentPrivacyGlobalHint: string;
+      percentPrivacyActiveBanner: string;
+      totalInflowLabel: string;
+      totalOutflowLabel: string;
+      netSavingsLabel: string;
+      savingsRateLabel: string;
+      colInflows: string;
+      colPool: string;
+      colDestinations: string;
+      poolDefaultLabel: string;
+      netSavingsNodeLabel: string;
+      deficitNodeLabel: string;
+      chartAria: string;
+      emptyTitle: string;
+      emptyBody: string;
+      loadingData: string;
+      hoverInspectorPrompt: string;
+      drillDownHint: string;
+      openLedgerCta: string;
+      nodeAria: (label: string, sharePct: string, amountText: string) => string;
+      linkAria: (source: string, target: string, sharePct: string) => string;
+      legendIncome: string;
+      legendExpense: string;
+      legendCard: string;
+      legendReserve: string;
+      legendNetSavings: string;
+      legendDeficit: string;
+    };
   };
 }

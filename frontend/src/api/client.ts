@@ -6,16 +6,24 @@ import type {
   AccountType,
   ApiErrorDetail,
   ApiErrorEnvelope,
+  ApplyPaydaySuggestionRequest,
+  ApplyPaydaySuggestionResponse,
   ApplySplitRequest,
   ApplySplitResponse,
+  ApplyTransactionRulesRequest,
+  ApplyTransactionRulesResponse,
   CardPurchaseResponse,
   CashflowForecastResponse,
+  CashFlowSankeyResponse,
+  CategoryBudgetResponse,
   ChangePasswordRequest,
   ChangePasswordResponse,
   CommitStatementImportRequest,
   CommitStatementImportResponse,
   CompleteOpenFinanceConnectRequest,
   CompleteOpenFinanceConnectResponse,
+  ConfirmInternalTransferRequest,
+  ConfirmInternalTransferResponse,
   ContainmentPlanResponse,
   CreateAccountRequest,
   CreateCardPurchaseRequest,
@@ -29,6 +37,7 @@ import type {
   CreateNoteRequest,
   CreateRecurringCashflowRequest,
   CreateTransactionRequest,
+  CreateTransactionRuleRequest,
   CreateWorkspaceInviteRequest,
   CreateWorkspaceInviteResponse,
   CreditExitPlanResponse,
@@ -36,8 +45,10 @@ import type {
   DeleteNoteResponse,
   DeletePasskeyResponse,
   DeleteRecurringCashflowResponse,
+  DeleteTransactionRuleResponse,
   DisableEmailMfaResponse,
   DisableTotpResponse,
+  DismissPaydaySuggestionResponse,
   GetCardInvoicesResponse,
   GetMeResponse,
   HealthResponse,
@@ -54,8 +65,10 @@ import type {
   ListCardInstallmentsResponse,
   ListCardsResponse,
   ListCardStatementsResponse,
+  ListCategoryBudgetsResponse,
   ListGoalsResponse,
   ListImportBatchesResponse,
+  ListInternalTransfersResponse,
   ListNotesParams,
   ListNotesResponse,
   ListOAuthIdentitiesResponse,
@@ -63,8 +76,11 @@ import type {
   ListOpenFinanceEventsResponse,
   ListOpenFinanceInstitutionsResponse,
   ListPasskeysResponse,
+  ListPaydaySuggestionsResponse,
   ListRecurringCashflowsResponse,
   ListSessionsResponse,
+  ListSubscriptionsResponse,
+  ListTransactionRulesResponse,
   ListTransactionsResponse,
   ListWorkspaceInvitesResponse,
   ListWorkspaceMembersResponse,
@@ -96,6 +112,7 @@ import type {
   PreviewStatementImportResponse,
   PutContainmentPlanRequest,
   PutCreditExitPlanRequest,
+  ReconciliationOverviewResponse,
   RecurringCashflowItem,
   RefreshSessionResponse,
   RegenerateBackupCodesResponse,
@@ -111,6 +128,8 @@ import type {
   SavingsGoalItem,
   SendEmailMfaCodeRequest,
   SendEmailMfaCodeResponse,
+  SimulateStatementPaymentRequest,
+  SimulateStatementPaymentResponse,
   SimulateYieldRequest,
   SimulateYieldResponse,
   StartOpenFinanceConnectRequest,
@@ -118,11 +137,13 @@ import type {
   StatementStatus,
   StepUpRequest,
   StepUpResponse,
+  SubscriptionResponse,
   SyncOpenFinanceConnectionResponse,
   TotpSetupResponse,
   TotpVerifySetupRequest,
   TotpVerifySetupResponse,
   TransactionMetadataResponse,
+  TransactionRuleResponse,
   UnlinkOAuthProviderResponse,
   UpdateAccountRequest,
   UpdateCardAppearanceRequest,
@@ -134,9 +155,14 @@ import type {
   UpdateOpenFinanceLinkedAccountMappingRequest,
   UpdateOpenFinanceLinkedAccountMappingResponse,
   UpdatePreferencesRequest,
+  UpdateSubscriptionRequest,
   UpdateTransactionMetadataRequest,
+  UpdateTransactionRuleRequest,
   UpdateWorkspaceMemberRoleRequest,
   UpdateWorkspaceMemberRoleResponse,
+  UpsertCategoryBudgetRequest,
+  UpsertPaydayRuleRequest,
+  UpsertPaydayRuleResponse,
   UserPreferencesResponse,
   VerifyEmailMfaCodeRequest,
   VerifyEmailMfaCodeResponse,
@@ -1566,6 +1592,251 @@ export const api = {
     const res = await request<ListOpenFinanceEventsResponse>({
       method: 'GET',
       path: `/api/v1/open-finance/events${qs}`,
+    });
+    return res.data;
+  },
+
+  // ============================================================================
+  // PHASE 6A (STAGE 11A): RECONCILIATION, RULES, PROFITABILITY, SUBSCRIPTIONS & BUDGETS
+  // ============================================================================
+
+  getReconciliationOverview: async (
+    workspaceId: string,
+    params?: { month?: string; months?: number },
+  ): Promise<ReconciliationOverviewResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+      month: params?.month,
+      months: params?.months,
+    });
+    const res = await request<ReconciliationOverviewResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/overview${qs}`,
+    });
+    return res.data;
+  },
+
+  listInternalTransfers: async (
+    workspaceId: string,
+    includeDismissed?: boolean,
+  ): Promise<ListInternalTransfersResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+      include_dismissed: includeDismissed ? 'true' : undefined,
+    });
+    const res = await request<ListInternalTransfersResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/transfers${qs}`,
+    });
+    return res.data;
+  },
+
+  confirmInternalTransfer: async (
+    payload: ConfirmInternalTransferRequest,
+  ): Promise<ConfirmInternalTransferResponse> => {
+    const res = await request<ConfirmInternalTransferResponse>({
+      method: 'POST',
+      path: '/api/v1/reconciliation/transfers/confirm',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listTransactionRules: async (
+    workspaceId: string,
+  ): Promise<ListTransactionRulesResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+    });
+    const res = await request<ListTransactionRulesResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/rules${qs}`,
+    });
+    return res.data;
+  },
+
+  createTransactionRule: async (
+    payload: CreateTransactionRuleRequest,
+  ): Promise<TransactionRuleResponse> => {
+    const res = await request<TransactionRuleResponse>({
+      method: 'POST',
+      path: '/api/v1/reconciliation/rules',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  updateTransactionRule: async (
+    ruleId: string,
+    payload: UpdateTransactionRuleRequest,
+  ): Promise<TransactionRuleResponse> => {
+    const res = await request<TransactionRuleResponse>({
+      method: 'PATCH',
+      path: `/api/v1/reconciliation/rules/${encodeURIComponent(ruleId)}`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  deleteTransactionRule: async (
+    ruleId: string,
+  ): Promise<DeleteTransactionRuleResponse> => {
+    const res = await request<DeleteTransactionRuleResponse>({
+      method: 'DELETE',
+      path: `/api/v1/reconciliation/rules/${encodeURIComponent(ruleId)}`,
+    });
+    return res.data;
+  },
+
+  applyTransactionRules: async (
+    payload: ApplyTransactionRulesRequest,
+  ): Promise<ApplyTransactionRulesResponse> => {
+    const res = await request<ApplyTransactionRulesResponse>({
+      method: 'POST',
+      path: '/api/v1/reconciliation/rules/apply',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listSubscriptions: async (
+    workspaceId: string,
+    includeIgnored?: boolean,
+  ): Promise<ListSubscriptionsResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+      include_ignored: includeIgnored ? 'true' : undefined,
+    });
+    const res = await request<ListSubscriptionsResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/subscriptions${qs}`,
+    });
+    return res.data;
+  },
+
+  updateSubscription: async (
+    subscriptionId: string,
+    payload: UpdateSubscriptionRequest,
+  ): Promise<SubscriptionResponse> => {
+    const res = await request<SubscriptionResponse>({
+      method: 'PATCH',
+      path: `/api/v1/reconciliation/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      body: payload,
+    });
+    return res.data;
+  },
+
+  listCategoryBudgets: async (
+    workspaceId: string,
+    month?: string,
+  ): Promise<ListCategoryBudgetsResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+      month,
+    });
+    const res = await request<ListCategoryBudgetsResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/budgets${qs}`,
+    });
+    return res.data;
+  },
+
+  upsertCategoryBudget: async (
+    payload: UpsertCategoryBudgetRequest,
+  ): Promise<CategoryBudgetResponse> => {
+    const res = await request<CategoryBudgetResponse>({
+      method: 'PUT',
+      path: '/api/v1/reconciliation/budgets',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  // ============================================================================
+  // PHASE 6B (STAGE 11B): SALARY SORTER, CASH-FLOW SANKEY & CARD PAYMENT WHEEL
+  // ============================================================================
+
+  listPaydaySuggestions: async (
+    workspaceId: string,
+    includeHistory?: boolean,
+  ): Promise<ListPaydaySuggestionsResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+      include_history: includeHistory ? 'true' : undefined,
+    });
+    const res = await request<ListPaydaySuggestionsResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/payday-suggestions${qs}`,
+    });
+    return res.data;
+  },
+
+  upsertPaydayRule: async (
+    payload: UpsertPaydayRuleRequest,
+  ): Promise<UpsertPaydayRuleResponse> => {
+    const res = await request<UpsertPaydayRuleResponse>({
+      method: 'PUT',
+      path: '/api/v1/reconciliation/payday-rules',
+      body: payload,
+    });
+    return res.data;
+  },
+
+  applyPaydaySuggestion: async (
+    transactionId: string,
+    payload: ApplyPaydaySuggestionRequest,
+    idempotencyKey?: string,
+  ): Promise<ApplyPaydaySuggestionResponse> => {
+    const res = await request<ApplyPaydaySuggestionResponse>({
+      method: 'POST',
+      path: `/api/v1/reconciliation/payday-suggestions/${encodeURIComponent(transactionId)}/apply`,
+      body: payload,
+      idempotencyKey: idempotencyKey ?? generateIdempotencyKey(),
+    });
+    return {
+      ...res.data,
+      replayed: typeof res.data.replayed === 'boolean' ? res.data.replayed : res.replayed,
+    };
+  },
+
+  dismissPaydaySuggestion: async (
+    transactionId: string,
+    workspaceId: string,
+  ): Promise<DismissPaydaySuggestionResponse> => {
+    const res = await request<DismissPaydaySuggestionResponse>({
+      method: 'POST',
+      path: `/api/v1/reconciliation/payday-suggestions/${encodeURIComponent(transactionId)}/dismiss`,
+      body: { workspace_id: workspaceId },
+    });
+    return res.data;
+  },
+
+  getCashFlowSankey: async (
+    workspaceId: string,
+    params?: { from?: string; to?: string; months?: number },
+  ): Promise<CashFlowSankeyResponse> => {
+    const qs = buildQuery({
+      workspace_id: workspaceId,
+      from: params?.from,
+      to: params?.to,
+      months: params?.months,
+    });
+    const res = await request<CashFlowSankeyResponse>({
+      method: 'GET',
+      path: `/api/v1/reconciliation/sankey${qs}`,
+    });
+    return res.data;
+  },
+
+  simulateCardStatementPayment: async (
+    cardId: string,
+    statementId: string,
+    payload: SimulateStatementPaymentRequest,
+  ): Promise<SimulateStatementPaymentResponse> => {
+    const res = await request<SimulateStatementPaymentResponse>({
+      method: 'POST',
+      path: `/api/v1/cards/${encodeURIComponent(cardId)}/statements/${encodeURIComponent(statementId)}/simulate-payment`,
+      body: payload,
     });
     return res.data;
   },

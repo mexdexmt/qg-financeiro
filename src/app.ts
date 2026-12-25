@@ -47,6 +47,7 @@ import {
   createOpenFinanceWebhookRouter,
   type OpenFinanceRateLimitOverrides,
 } from './routes/open-finance';
+import { createReconciliationRouter } from './routes/reconciliation';
 import { createTransactionsRouter } from './routes/transactions';
 import { createWorkspacesRouter } from './routes/workspaces';
 import { createIamCryptoService } from './security/crypto.service';
@@ -404,6 +405,16 @@ export function createApp(options: CreateAppOptions = {}): Express {
       requireStepUp: stepUpGuard,
       providers: openFinanceProviders,
       rateLimits: options.openFinanceRateLimits,
+      nowProvider: options.nowProvider,
+    }),
+  );
+  app.use(
+    '/api/v1/reconciliation',
+    preAuthIpRateLimiter,
+    requireAuth,
+    apiRateLimiter,
+    createReconciliationRouter({
+      reconciliationRepo: repositories.reconciliation,
       nowProvider: options.nowProvider,
     }),
   );

@@ -17,6 +17,7 @@ import { ForecastView } from './views/ForecastView';
 import { NotesPlansView } from './views/NotesPlansView';
 import { OpenFinanceView } from './views/OpenFinanceView';
 import { OverviewView } from './views/OverviewView';
+import { ReconciliationView } from './views/ReconciliationView';
 
 interface OAuthLinkBanner {
   status: 'linking' | 'ok' | 'err';
@@ -204,13 +205,18 @@ function AppShell() {
           ) : activeTab === 'cards' ? (
             <CardsView key={`cards-${workspaceKey}`} />
           ) : activeTab === 'forecast' ? (
-            <ForecastView key={`forecast-${workspaceKey}`} />
+            <ForecastView key={`forecast-${workspaceKey}`} onNavigate={setActiveTab} />
           ) : activeTab === 'buckets' ? (
             <BucketsGoalsView key={`buckets-${workspaceKey}`} />
           ) : activeTab === 'notes' ? (
             <NotesPlansView key={`notes-${workspaceKey}`} />
           ) : activeTab === 'open_finance' ? (
             <OpenFinanceView key={`open-finance-${workspaceKey}`} />
+          ) : activeTab === 'intelligence' ? (
+            <ReconciliationView
+              key={`intelligence-${workspaceKey}`}
+              onNavigate={setActiveTab}
+            />
           ) : (
             <AccountsLedgerView key={`ledger-${workspaceKey}`} />
           )}

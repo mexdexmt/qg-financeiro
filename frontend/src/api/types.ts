@@ -1893,3 +1893,477 @@ export interface RevokeOpenFinanceConnectionResponse {
 export interface ListOpenFinanceEventsResponse {
   events: OpenFinanceSyncEvent[];
 }
+
+// ============================================================================
+// PHASE 6A (STAGE 11A): RECONCILIATION, AUTO-CATEGORIZATION RULES,
+// CDI/IPCA REAL PROFITABILITY, SUBSCRIPTIONS RADAR, SAFE-TO-SPEND & BUDGETS
+// ============================================================================
+
+export type InternalTransferStatus = 'SUGGESTED' | 'CONFIRMED' | 'DISMISSED';
+export type InternalTransferAction = 'CONFIRM' | 'DISMISS';
+
+export type TransactionRuleMatchField = 'DESCRIPTION' | 'COUNTERPARTY' | 'ANY';
+export type TransactionRuleMatchOperator = 'CONTAINS' | 'EXACT' | 'STARTS_WITH';
+export type TransactionRuleDirectionFilter = 'INFLOW' | 'OUTFLOW';
+
+export type SubscriptionCadence = 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+export type SubscriptionStatus = 'SUGGESTED' | 'CONFIRMED' | 'IGNORED' | 'CANCELLED';
+
+export type SafeToSpendStatus = 'HEALTHY' | 'TIGHT' | 'DEFICIT';
+
+export type ProactiveAlertSeverity = 'HIGH' | 'MEDIUM' | 'INFO';
+export type ProactiveAlertType =
+  | 'CREDIT_CONTAINMENT_EXCEEDED'
+  | 'CREDIT_CONTAINMENT_NEAR'
+  | 'OPEN_FINANCE_CONSENT_EXPIRING'
+  | 'OPEN_FINANCE_CONSENT_EXPIRED'
+  | 'SUBSCRIPTION_PRICE_HIKE'
+  | 'BUDGET_OVER_LIMIT'
+  | 'UNRECONCILED_TRANSFERS';
+export type ProactiveAlertTargetTab = 'cards' | 'open_finance' | 'intelligence';
+
+export interface InternalTransferItem {
+  id: string;
+  workspace_id: string;
+  outflow_transaction_id: string;
+  inflow_transaction_id: string;
+  outflow_account_id: string;
+  outflow_account_name: string;
+  inflow_account_id: string;
+  inflow_account_name: string;
+  outflow_description: string;
+  inflow_description: string;
+  amount_cents: number;
+  currency: string;
+  transfer_date: string;
+  match_confidence_bps: number;
+  status: InternalTransferStatus;
+  confirmed_at: string | null;
+}
+
+export interface ListInternalTransfersResponse {
+  workspace_id: string;
+  confirmed_count: number;
+  suggested_count: number;
+  deduplicated_volume_cents: number;
+  transfers: InternalTransferItem[];
+}
+
+export interface ConfirmInternalTransferRequest {
+  workspace_id: string;
+  outflow_transaction_id: string;
+  inflow_transaction_id: string;
+  action: InternalTransferAction;
+}
+
+export interface ConfirmInternalTransferResponse {
+  transfer: InternalTransferItem;
+}
+
+export interface TransactionRuleItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  visibility: Visibility;
+  name: string;
+  priority: number;
+  match_field: TransactionRuleMatchField;
+  match_operator: TransactionRuleMatchOperator;
+  match_pattern: string;
+  direction_filter: TransactionRuleDirectionFilter | null;
+  min_amount_cents: number | null;
+  max_amount_cents: number | null;
+  target_category: string;
+  target_counterparty: string | null;
+  mark_as_internal_transfer: boolean;
+  is_active: boolean;
+  times_applied: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListTransactionRulesResponse {
+  workspace_id: string;
+  rules: TransactionRuleItem[];
+}
+
+export interface CreateTransactionRuleRequest {
+  workspace_id: string;
+  visibility?: Visibility;
+  name: string;
+  priority?: number;
+  match_field: TransactionRuleMatchField;
+  match_operator: TransactionRuleMatchOperator;
+  match_pattern: string;
+  direction_filter?: TransactionRuleDirectionFilter | null;
+  min_amount_cents?: number | null;
+  max_amount_cents?: number | null;
+  target_category: string;
+  target_counterparty?: string | null;
+  mark_as_internal_transfer?: boolean;
+}
+
+export interface UpdateTransactionRuleRequest {
+  name?: string;
+  priority?: number;
+  match_field?: TransactionRuleMatchField;
+  match_operator?: TransactionRuleMatchOperator;
+  match_pattern?: string;
+  direction_filter?: TransactionRuleDirectionFilter | null;
+  min_amount_cents?: number | null;
+  max_amount_cents?: number | null;
+  target_category?: string;
+  target_counterparty?: string | null;
+  mark_as_internal_transfer?: boolean;
+  is_active?: boolean;
+}
+
+export interface TransactionRuleResponse {
+  rule: TransactionRuleItem;
+}
+
+export interface DeleteTransactionRuleResponse {
+  deleted: true;
+  rule_id: string;
+}
+
+export interface ApplyTransactionRulesRequest {
+  workspace_id: string;
+  dry_run?: boolean;
+  only_uncategorized?: boolean;
+}
+
+export interface ApplyTransactionRuleMatchItem {
+  transaction_id: string;
+  rule_id: string;
+  rule_name: string;
+  description: string;
+  target_category: string;
+  target_counterparty: string | null;
+}
+
+export interface ApplyTransactionRulesResponse {
+  workspace_id: string;
+  dry_run: boolean;
+  matched_count: number;
+  updated_count: number;
+  matches: ApplyTransactionRuleMatchItem[];
+}
+
+export interface SubscriptionItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  visibility: Visibility;
+  normalized_merchant: string;
+  display_name: string;
+  category: string;
+  cadence: SubscriptionCadence;
+  expected_amount_cents: number;
+  previous_amount_cents: number | null;
+  price_delta_cents: number;
+  annualized_cost_cents: number;
+  expected_day_of_month: number;
+  currency: string;
+  status: SubscriptionStatus;
+  last_seen_date: string;
+  next_expected_date: string;
+  linked_account_id: string | null;
+}
+
+export interface ListSubscriptionsResponse {
+  workspace_id: string;
+  monthly_total_cents: number;
+  annual_total_cents: number;
+  price_hikes_count: number;
+  subscriptions: SubscriptionItem[];
+}
+
+export interface UpdateSubscriptionRequest {
+  status?: 'CONFIRMED' | 'IGNORED' | 'CANCELLED';
+  display_name?: string;
+  category?: string;
+  expected_amount_cents?: number;
+  expected_day_of_month?: number;
+}
+
+export interface SubscriptionResponse {
+  subscription: SubscriptionItem;
+}
+
+export interface CategoryBudgetItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  visibility: Visibility;
+  category: string;
+  currency: string;
+  monthly_limit_cents: number;
+  rollover_enabled: boolean;
+  rollover_cap_cents: number | null;
+  effective_from_month: string;
+  rollover_carryover_cents: number;
+  effective_limit_cents: number;
+  spent_cents: number;
+  remaining_cents: number;
+  utilization_bps: number;
+  is_over_budget: boolean;
+  is_active: boolean;
+}
+
+export interface ListCategoryBudgetsResponse {
+  workspace_id: string;
+  month: string;
+  total_effective_limit_cents: number;
+  total_spent_cents: number;
+  budgets: CategoryBudgetItem[];
+}
+
+export interface UpsertCategoryBudgetRequest {
+  workspace_id: string;
+  visibility?: Visibility;
+  category: string;
+  currency?: string;
+  monthly_limit_cents: number;
+  rollover_enabled: boolean;
+  rollover_cap_cents?: number | null;
+  effective_from_month?: string;
+  is_active?: boolean;
+}
+
+export interface CategoryBudgetResponse {
+  budget: CategoryBudgetItem;
+}
+
+export interface SafeToSpendBreakdown {
+  month: string;
+  currency: string;
+  liquid_cash_cents: number;
+  pending_recurring_bills_cents: number;
+  pending_subscriptions_cents: number;
+  open_card_statements_cents: number;
+  planned_bucket_contributions_cents: number;
+  safe_to_spend_cents: number;
+  status: SafeToSpendStatus;
+}
+
+export interface ProfitabilityMonthlyPoint {
+  year_month: string;
+  portfolio_return_bps: number;
+  cdi_bps: number;
+  ipca_bps: number;
+}
+
+export interface PortfolioProfitabilitySummary {
+  currency: string;
+  period_months: number;
+  opening_portfolio_cents: number;
+  net_deposits_cents: number;
+  effective_return_cents: number;
+  ending_portfolio_cents: number;
+  nominal_return_bps: number;
+  cdi_benchmark_bps: number;
+  ipca_benchmark_bps: number;
+  pct_of_cdi_bps: number;
+  real_return_bps: number;
+  monthly_series: ProfitabilityMonthlyPoint[];
+}
+
+export interface ProactiveAlertItem {
+  id: string;
+  severity: ProactiveAlertSeverity;
+  type: ProactiveAlertType;
+  target_tab: ProactiveAlertTargetTab;
+  metadata: Record<string, string | number | boolean | null>;
+}
+
+export interface ReconciliationOverviewKpis {
+  deduplicated_transfers_count: number;
+  deduplicated_volume_cents: number;
+  pending_transfer_suggestions_count: number;
+  active_rules_count: number;
+  active_subscriptions_monthly_cents: number;
+  active_subscriptions_annual_cents: number;
+  price_hikes_count: number;
+  over_budget_categories_count: number;
+}
+
+export interface ReconciliationOverviewResponse {
+  workspace_id: string;
+  month: string;
+  safe_to_spend: SafeToSpendBreakdown;
+  profitability: PortfolioProfitabilitySummary;
+  alerts: ProactiveAlertItem[];
+  kpis: ReconciliationOverviewKpis;
+}
+
+// ============================================================================
+// PHASE 6B (STAGE 11B): CONTEXTUAL SALARY SORTER, INTERACTIVE CASH-FLOW SANKEY
+// & INTERACTIVE CARD STATEMENT PAYMENT WHEEL
+// ============================================================================
+
+export type PaydaySuggestionStatus = 'PENDING' | 'APPLIED' | 'DISMISSED';
+
+export interface PaydayRuleItem {
+  id: string;
+  workspace_id: string;
+  owner_user_id: string;
+  visibility: Visibility;
+  name: string;
+  match_pattern: string | null;
+  min_amount_cents: number;
+  source_account_id: string | null;
+  prioritize_drift: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpsertPaydayRuleRequest {
+  workspace_id: string;
+  visibility?: Visibility;
+  name: string;
+  match_pattern?: string | null;
+  min_amount_cents: number;
+  source_account_id?: string | null;
+  prioritize_drift: boolean;
+  is_active?: boolean;
+}
+
+export interface UpsertPaydayRuleResponse {
+  rule: PaydayRuleItem;
+}
+
+export interface PaydayAllocationLine {
+  bucket_id: string;
+  bucket_name: string;
+  category: BucketCategory;
+  target_bps: number;
+  effective_bps: number;
+  allocated_cents: number;
+  linked_account_id: string | null;
+  drift_bps: number;
+}
+
+export interface PaydaySuggestionItem {
+  id: string;
+  workspace_id: string;
+  transaction_id: string;
+  source_account_id: string;
+  source_account_name: string;
+  amount_cents: number;
+  currency: string;
+  payday_date: string;
+  description: string;
+  status: PaydaySuggestionStatus;
+  applied_execution_id: string | null;
+  applied_at: string | null;
+  standard_allocations: PaydayAllocationLine[];
+  drift_allocations: PaydayAllocationLine[];
+}
+
+export interface ListPaydaySuggestionsResponse {
+  workspace_id: string;
+  rule: PaydayRuleItem | null;
+  suggestions: PaydaySuggestionItem[];
+}
+
+export interface PaydayCustomAllocationInput {
+  bucket_id: string;
+  target_bps: number;
+}
+
+export interface ApplyPaydaySuggestionRequest {
+  workspace_id: string;
+  prioritize_drift?: boolean;
+  save_as_default_rule?: boolean;
+  custom_allocations?: PaydayCustomAllocationInput[];
+}
+
+export interface ApplyPaydaySuggestionResponse {
+  suggestion: PaydaySuggestionItem;
+  applied_allocations: PaydayAllocationLine[];
+  execution_id: string;
+  replayed: boolean;
+}
+
+export interface DismissPaydaySuggestionResponse {
+  suggestion: PaydaySuggestionItem;
+}
+
+export type SankeyColumn = 0 | 1 | 2;
+
+export type SankeyGroup =
+  | 'INCOME'
+  | 'POOL'
+  | 'EXPENSE'
+  | 'CARD'
+  | 'RESERVE'
+  | 'NET_SAVINGS'
+  | 'DEFICIT';
+
+export interface SankeyNodeItem {
+  id: string;
+  label: string;
+  column: SankeyColumn;
+  group: SankeyGroup;
+  category: string | null;
+  amount_cents: number;
+  share_bps: number;
+}
+
+export interface SankeyLinkItem {
+  source_id: string;
+  target_id: string;
+  amount_cents: number;
+  share_bps: number;
+  group: SankeyGroup;
+}
+
+export interface CashFlowSankeyResponse {
+  workspace_id: string;
+  currency: string;
+  from_date: string;
+  to_date: string;
+  total_inflow_cents: number;
+  total_outflow_cents: number;
+  net_savings_cents: number;
+  savings_rate_bps: number;
+  excluded_transfers_count: number;
+  nodes: SankeyNodeItem[];
+  links: SankeyLinkItem[];
+}
+
+export type StatementContainmentStatus = 'NO_CAP' | 'WITHIN_CAP' | 'NEAR_CAP' | 'OVER_CAP';
+
+export type StatementPaymentRiskZone =
+  | 'FULL_ZERO_INTEREST'
+  | 'PARTIAL_LOW_RISK'
+  | 'PARTIAL_HIGH_INTEREST'
+  | 'MINIMUM_DANGER';
+
+export interface SimulateStatementPaymentRequest {
+  proposed_payment_cents: number;
+  monthly_revolving_rate_bps?: number;
+}
+
+export interface SimulateStatementPaymentResponse {
+  card_id: string;
+  statement_id: string;
+  currency: string;
+  statement_total_cents: number;
+  already_paid_cents: number;
+  remaining_due_cents: number;
+  minimum_payment_cents: number;
+  proposed_payment_cents: number;
+  unpaid_balance_cents: number;
+  payment_ratio_bps: number;
+  monthly_revolving_rate_bps: number;
+  next_cycle_revolving_interest_cents: number;
+  interest_avoided_vs_minimum_cents: number;
+  full_payoff_additional_savings_cents: number;
+  containment_cap_cents: number | null;
+  containment_status: StatementContainmentStatus;
+  estimated_exit_months_delta: number;
+  risk_zone: StatementPaymentRiskZone;
+}

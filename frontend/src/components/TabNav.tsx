@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   NotebookPen,
   PieChart,
+  SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
@@ -17,7 +18,8 @@ export type AppTab =
   | 'ledger'
   | 'open_finance'
   | 'buckets'
-  | 'notes';
+  | 'notes'
+  | 'intelligence';
 
 export interface NavTabDefinition {
   id: AppTab;
@@ -32,6 +34,7 @@ export const NAV_TABS: readonly NavTabDefinition[] = [
   { id: 'open_finance', icon: Landmark },
   { id: 'buckets', icon: PieChart },
   { id: 'notes', icon: NotebookPen },
+  { id: 'intelligence', icon: SlidersHorizontal },
 ];
 
 export function TabNav({
@@ -59,6 +62,8 @@ export function TabNav({
         return t.navigation.bucketsShort;
       case 'notes':
         return t.navigation.notesShort;
+      case 'intelligence':
+        return t.navigation.intelligenceShort;
     }
   };
 

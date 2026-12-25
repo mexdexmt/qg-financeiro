@@ -52,6 +52,8 @@ export const enUS: TranslationDictionary = {
     notesShort: 'Notes',
     openFinance: 'Open Finance',
     openFinanceShort: 'Banks',
+    intelligence: 'Intelligence',
+    intelligenceShort: 'Rules',
   },
   enums: {
     visibility: {
@@ -290,6 +292,9 @@ export const enUS: TranslationDictionary = {
     noteImpact: 'This note will be removed from your Notes Center and linked items.',
     planTitle: 'Delete plan directive?',
     planImpact: 'This strategic directive will be removed from the selected horizon.',
+    ruleTitle: 'Delete auto-categorization rule?',
+    ruleImpact:
+      'This rule will be permanently deactivated for future runs. Previously categorized ledger transactions remain untouched.',
   },
   familyWizard: {
     personalGroupTitle: 'Individual Space',
@@ -888,6 +893,47 @@ export const enUS: TranslationDictionary = {
     errSelectSourceAsset: (currency) => `Select a source account in ${currency}.`,
     errPartialPositive: 'Partial payment must be greater than zero.',
     errPartialExceeds: 'Payment cannot exceed remaining unpaid statement balance.',
+    paymentWheel: {
+      title: 'Statement Payment Simulator',
+      subtitle:
+        'Drag the dial or choose a preset to preview next-cycle revolving interest impact.',
+      dialAria: 'Circular statement payment amount selector',
+      dialValueTextMasked: (pctText) => `${pctText} of statement (amount masked for privacy)`,
+      dialValueTextVisible: (amountText, pctText) => `${amountText} (${pctText} of statement)`,
+      presetMinimum: 'Minimum (15%)',
+      presetPartial: 'Partial (50%)',
+      presetFull: 'Full Bill (0% interest)',
+      riskZone: {
+        FULL_ZERO_INTEREST: 'Full payoff · 0% interest',
+        PARTIAL_LOW_RISK: 'Partial · low impact',
+        PARTIAL_HIGH_INTEREST: 'Partial · high interest',
+        MINIMUM_DANGER: 'High revolving risk',
+      },
+      containmentStatus: {
+        NO_CAP: 'No cap set',
+        WITHIN_CAP: 'Within cap',
+        NEAR_CAP: 'Near cap',
+        OVER_CAP: 'Over cap',
+      },
+      cetRateLabel: (ratePct) => `Revolving APR ${ratePct}/mo`,
+      nextCycleInterestLabel: 'Next-cycle interest',
+      zeroInterestLabel: 'Zero revolving interest',
+      savedVsMinLabel: 'Saved vs. minimum',
+      extraFullSavingsLabel: 'Extra savings at 100%',
+      payFullToSaveHint: (savingsText) =>
+        `Drag to 100% to save an extra ${savingsText} in interest.`,
+      unpaidCarryoverLabel: 'Revolving unpaid balance',
+      exitPlanDeltaLabel: 'Credit Exit Plan',
+      exitPlanOnTrack: 'No exit plan delay',
+      exitPlanAddsMonths: (months) =>
+        months === 1 ? '+1 month on exit timeline' : `+${months} months on exit timeline`,
+      exitPlanSavesMonths: (months) =>
+        months === 1 ? '-1 month (faster exit)' : `-${months} months (faster exit)`,
+      containmentCapLabel: (capText) => `Containment cap: ${capText}`,
+      syncingServerBadge: 'Syncing...',
+      keyboardHint: 'Use arrow keys, Page Up/Down, Home, or End on the dial.',
+      minimumTickLabel: 'Min 15%',
+    },
   },
   forecast: {
     title: 'Cash-Flow Forecast',
@@ -1340,6 +1386,24 @@ export const enUS: TranslationDictionary = {
       'A sync is already in progress for this institution. Please wait a moment.',
     OPEN_FINANCE_MAPPING_CONFLICT:
       'Could not save reserve mapping: verify the selected bucket or plan belongs to this workspace and visibility scope.',
+    TRANSFER_LINK_NOT_FOUND:
+      'Internal transfer link not found in this workspace.',
+    TRANSFER_INVALID_PAIR:
+      'Invalid internal transfer pair: transactions must belong to distinct accounts with the same currency and matching opposite amounts.',
+    TRANSACTION_RULE_NOT_FOUND:
+      'Auto-categorization rule not found or already deleted.',
+    SUBSCRIPTION_NOT_FOUND:
+      'Recurring subscription not found or unavailable in this workspace.',
+    CATEGORY_BUDGET_NOT_FOUND:
+      'Category budget not found in this workspace.',
+    PAYDAY_SUGGESTION_NOT_FOUND:
+      'Salary sort suggestion not found or unavailable in this workspace.',
+    PAYDAY_SUGGESTION_ALREADY_PROCESSED:
+      'This salary deposit has already been sorted or dismissed.',
+    PAYDAY_NO_ACTIVE_BUCKETS:
+      'No active allocation buckets found. Configure your 100% buckets under "Buckets & Goals" first.',
+    PAYDAY_INVALID_SPLIT_TOTAL:
+      'Allocation percentages must sum to exactly 100.00%.',
     rateLimitWithWait: (seconds) =>
       `Too many requests. Please wait ${seconds}s before trying again.`,
     rateLimitGeneric: 'Too many requests. Please wait a moment and try again.',
@@ -1844,5 +1908,444 @@ export const enUS: TranslationDictionary = {
       'Keeps this reserve balance updated automatically on every webhook or sync.',
     saveMappingCta: 'Save mapping',
     savingMappingCta: 'Saving mapping...',
+  },
+  intelligence: {
+    title: 'Financial Intelligence',
+    subtitle:
+      'Internal transfer reconciliation, real CDI/IPCA profitability, auto-categorization rules, subscriptions radar, and rollover category budgets.',
+    loadingData: 'Loading financial intelligence...',
+    readOnlyHint: 'Only Owners and Partners can confirm transfers or manage rules, subscriptions, and budgets.',
+    jumpProfitability: 'Profitability',
+    jumpSankey: 'Cash Flow',
+    jumpTransfers: 'Transfers',
+    jumpRules: 'Rules',
+    jumpSubscriptions: 'Subscriptions',
+    jumpBudgets: 'Budgets',
+
+    alertsStripTitle: 'Proactive Alerts',
+    alertsCountBadge: (count) => (count === 1 ? '1 active alert' : `${count} active alerts`),
+    alertSeverity: {
+      HIGH: 'High priority',
+      MEDIUM: 'Attention',
+      INFO: 'Info',
+    },
+    alertActionCards: 'View Cards',
+    alertActionOpenFinance: 'Go to Open Finance',
+    alertActionIntelligence: 'Open Intelligence',
+    alertCreditExceededTitle: 'Credit containment ceiling exceeded',
+    alertCreditExceededDetail: (scope, excessText) =>
+      excessText
+        ? `${scope} exceeded its monthly ceiling by ${excessText}.`
+        : `${scope} exceeded the monthly ceiling set in your Containment Plan.`,
+    alertCreditNearTitle: 'Credit containment ceiling approaching limit',
+    alertCreditNearDetail: (scope, pctText) =>
+      pctText
+        ? `${scope} has reached ${pctText} of its configured monthly ceiling.`
+        : `${scope} is approaching its configured monthly ceiling.`,
+    alertConsentExpiringTitle: 'Open Finance consent expiring soon',
+    alertConsentExpiringDetail: (institution, days) => {
+      const bank = institution ?? 'A connected institution';
+      if (days !== null) {
+        return days <= 1
+          ? `${bank} expires in less than 1 day. Renew now to keep syncing uninterrupted.`
+          : `${bank} expires in ${days} days. Renew before expiration.`;
+      }
+      return `${bank} needs consent renewal soon.`;
+    },
+    alertConsentExpiredTitle: 'Open Finance consent expired',
+    alertConsentExpiredDetail: (institution) =>
+      institution
+        ? `The bank link for ${institution} has expired and automatic syncing is paused.`
+        : 'One or more Open Finance consents have expired and need renewal.',
+    alertSubscriptionHikeTitle: 'Recurring subscription price hike detected',
+    alertSubscriptionHikeDetail: (merchant, deltaText) => {
+      if (merchant && deltaText) {
+        return `${merchant} increased by ${deltaText} compared to the previous charge.`;
+      }
+      if (merchant) {
+        return `A price increase was detected for your ${merchant} subscription.`;
+      }
+      return 'One or more recurring subscriptions increased in price recently.';
+    },
+    alertBudgetOverTitle: 'Monthly category budget exceeded',
+    alertBudgetOverDetail: (category, overrunText) => {
+      if (category && overrunText) {
+        return `${category} exceeded its effective monthly limit by ${overrunText}.`;
+      }
+      if (category) {
+        return `${category} has gone over its monthly budget limit.`;
+      }
+      return 'One or more categories have exceeded their monthly budget limit.';
+    },
+    alertUnreconciledTransfersTitle: 'Internal transfers awaiting confirmation',
+    alertUnreconciledTransfersDetail: (count, volumeText) => {
+      if (count !== null && volumeText) {
+        return count === 1
+          ? `1 suggested internal transfer (${volumeText}) ready to deduplicate.`
+          : `${count} suggested internal transfers (${volumeText}) ready to deduplicate.`;
+      }
+      if (count !== null) {
+        return count === 1
+          ? '1 suggested internal transfer ready for confirmation.'
+          : `${count} suggested internal transfers ready for confirmation.`;
+      }
+      return 'Potential internal transfers between your own accounts are ready for review.';
+    },
+    alertDefaultScope: 'Consolidated credit bill',
+
+    safeToSpendTitle: 'Safe to Spend',
+    safeToSpendSubtitle: (monthLabel) => `Available cash in ${monthLabel} after upcoming commitments`,
+    safeToSpendStatus: {
+      HEALTHY: 'Healthy',
+      TIGHT: 'Tight',
+      DEFICIT: 'Deficit',
+    },
+    safeToSpendExpandCta: 'Show breakdown formula',
+    safeToSpendCollapseCta: 'Hide breakdown',
+    safeToSpendOpenHubCta: 'Open Intelligence',
+    safeToSpendFormulaLiquid: 'Liquid cash across accounts',
+    safeToSpendFormulaRecurring: 'Pending recurring bills',
+    safeToSpendFormulaSubscriptions: 'Pending monthly subscriptions',
+    safeToSpendFormulaCards: 'Open credit card statements',
+    safeToSpendFormulaBuckets: 'Planned bucket contributions',
+    safeToSpendFormulaResult: 'Safe to spend this month',
+
+    kpiSafeToSpendTitle: 'Safe to Spend',
+    kpiRealReturnTitle: 'Real Return (above IPCA)',
+    kpiPctOfCdiPill: (pctText) => `${pctText} of CDI`,
+    kpiPeriodSub: (months) => `${months}-month cumulative window`,
+    kpiSubscriptionsTitle: 'Recurring Subscriptions',
+    kpiSubscriptionsMonthlySub: 'Estimated monthly cost',
+    kpiSubscriptionsAnnualSub: 'Annualized cost (12 months)',
+    kpiPriceHikesPill: (count) =>
+      count === 1 ? '1 price hike' : `${count} price hikes`,
+    kpiTransfersTitle: 'Reconciled Transfers',
+    kpiTransfersConfirmedCount: (count) =>
+      count === 1 ? '1 deduplicated transfer' : `${count} deduplicated transfers`,
+    kpiTransfersVolumeSub: (volumeText) => `Deduplicated volume: ${volumeText}`,
+    kpiPendingSuggestionsPill: (count) =>
+      count === 1 ? '1 pending' : `${count} pending`,
+    toggleMonthly: 'Monthly',
+    toggleAnnual: 'Annual',
+
+    profitabilityTitle: 'Consolidated Real Profitability vs. CDI & IPCA',
+    profitabilitySubtitle:
+      'Separates net deposits from effective portfolio return, excluding double-counted internal transfers.',
+    period3m: '3m',
+    period6m: '6m',
+    period12m: '12m',
+    periodSelectorAria: 'Select profitability horizon',
+    openingPortfolioLabel: 'Opening portfolio',
+    netDepositsLabel: 'Net deposits',
+    effectiveReturnLabel: 'Effective return',
+    endingPortfolioLabel: 'Ending portfolio',
+    nominalReturnLabel: 'Nominal Return',
+    cdiBenchmarkLabel: 'CDI Benchmark',
+    pctOfCdiLabel: '% of CDI',
+    ipcaBenchmarkLabel: 'IPCA Inflation',
+    realReturnLabel: 'Real Return (Fisher)',
+    realReturnSub: 'Net of inflation (IPCA)',
+    chartTitle: 'Monthly comparative returns (Portfolio vs. CDI & IPCA)',
+    chartAria: 'Bar chart comparing monthly portfolio returns against CDI and IPCA benchmarks',
+    chartLegendPortfolio: 'Portfolio (%)',
+    chartLegendCdi: 'CDI (%)',
+    chartLegendIpca: 'IPCA (%)',
+    chartMaskedHint: 'Privacy mask active — actual monthly return values are hidden.',
+    chartEmptyHint: 'Not enough monthly data points for the selected period.',
+    profitabilityFootnote:
+      'Modified Dietz return computed in exact integer cents and basis points (bps), excluding confirmed internal transfers.',
+
+    transfersTitle: 'Internal Transfer Reconciliation (Deduplication)',
+    transfersSubtitle:
+      'Automatically pairs mirrored movements across your own accounts (e.g., Pix Itaú → Mercado Pago Reserve Box) while keeping the double-entry ledger immutable.',
+    transfersPendingHeading: (count) =>
+      count === 1 ? '1 suggestion awaiting review' : `${count} suggestions awaiting review`,
+    transfersConfirmedHeading: (count) =>
+      count === 1 ? '1 confirmed transfer' : `${count} confirmed transfers`,
+    transfersDismissedHeading: (count) =>
+      count === 1 ? '1 dismissed suggestion' : `${count} dismissed suggestions`,
+    transfersShowDismissed: 'Show dismissed',
+    transfersDeduplicatedBadge: (volumeText) => `Deduplicated: ${volumeText}`,
+    transfersEmptyPending:
+      'No pending internal transfer suggestions right now.',
+    transfersEmptyAll:
+      'No internal transfers detected yet. When equal opposite amounts post across two of your accounts within ±2 days, candidates appear here automatically.',
+    transferConfidenceBadge: (pctText) => `${pctText} match`,
+    transferStatus: {
+      SUGGESTED: 'Suggested',
+      CONFIRMED: 'Confirmed',
+      DISMISSED: 'Dismissed',
+    },
+    transferConfirmCta: 'Confirm internal transfer',
+    transferConfirmingCta: 'Confirming...',
+    transferDismissCta: 'Dismiss',
+    transferDismissingCta: 'Dismissing...',
+    transferConfirmedToast:
+      'Internal transfer confirmed and deduplicated from analytics. Ledger preserved.',
+    transferDismissedToast: 'Transfer suggestion marked as dismissed.',
+    transferConfirmedAt: (dateText) => `Confirmed ${dateText}`,
+    transferImmutableNote:
+      'Posted ledger entries are never deleted: reconciliation records an auditable overlay that prevents double counting in budgets and returns.',
+
+    rulesTitle: 'Auto-Categorization Rules',
+    rulesSubtitle:
+      'Deterministic non-regex engine (ReDoS-proof) evaluated by priority to standardize categories and counterparties.',
+    rulesNewCta: 'New rule',
+    rulesSimulateCta: 'Simulate rules (Preview)',
+    rulesSimulatingCta: 'Simulating...',
+    rulesApplyNowCta: 'Apply now',
+    rulesApplyingCta: 'Applying...',
+    rulesOnlyUncategorizedLabel: 'Only uncategorized transactions',
+    rulesEmptyTitle: 'No auto-categorization rules yet',
+    rulesEmptyBody:
+      'Create rules like "Description contains UBER → Transport" to classify imported CSV/OFX or Open Finance transactions in one click.',
+    rulesActiveCount: (active, total) => `${active} of ${total} active`,
+    rulePriorityBadge: (priority) => `Priority #${priority}`,
+    ruleAppliedTimes: (count) =>
+      count === 1 ? 'Applied 1 time' : `Applied ${count} times`,
+    ruleInternalTransferBadge: 'Flags internal transfer',
+    ruleActiveLabel: 'Active',
+    rulePausedLabel: 'Paused',
+    ruleToggleAria: (name) => `Toggle active state for rule ${name}`,
+    ruleEditCta: 'Edit',
+    ruleDeleteCta: 'Delete',
+    ruleMatchField: {
+      DESCRIPTION: 'Description',
+      COUNTERPARTY: 'Counterparty',
+      ANY: 'Description or Counterparty',
+    },
+    ruleMatchOperator: {
+      CONTAINS: 'contains',
+      EXACT: 'equals',
+      STARTS_WITH: 'starts with',
+    },
+    ruleDirectionFilter: {
+      INFLOW: 'Inflows only',
+      OUTFLOW: 'Outflows only',
+    },
+    ruleDirectionAny: 'Inflows & outflows',
+    ruleAmountRangeSummary: (minText, maxText) => {
+      if (minText && maxText) return `Amount between ${minText} and ${maxText}`;
+      if (minText) return `Min amount ${minText}`;
+      if (maxText) return `Max amount ${maxText}`;
+      return '';
+    },
+    previewBannerTitle: (matchedCount) =>
+      matchedCount === 1
+        ? 'Dry-run preview: 1 matching transaction found'
+        : `Dry-run preview: ${matchedCount} matching transactions found`,
+    previewBannerEmpty:
+      'Dry-run preview: no transactions match your active rules under the current filter.',
+    previewApplyFromBannerCta: 'Apply changes now',
+    previewDismissCta: 'Dismiss preview',
+    previewColTransaction: 'Transaction',
+    previewColRule: 'Winning rule',
+    previewColResult: 'Category / Counterparty',
+    rulesAppliedToast: (updated, matched) =>
+      `Rules applied: ${updated} of ${matched} matched transactions updated.`,
+    ruleCreatedToast: (name) => `Rule "${name}" created successfully.`,
+    ruleUpdatedToast: (name) => `Rule "${name}" updated successfully.`,
+    ruleDeletedToast: 'Rule deleted successfully.',
+    ruleModalCreateTitle: 'New Auto-Categorization Rule',
+    ruleModalEditTitle: 'Edit Auto-Categorization Rule',
+    ruleModalSubtitle:
+      'Rules execute in ascending priority order (1 runs before 100).',
+    ruleNameLabel: 'Rule name',
+    ruleNamePlaceholder: 'e.g. Uber rides → Transport',
+    rulePriorityLabel: 'Priority (1 to 10,000)',
+    rulePriorityHint: 'Lower numbers run first.',
+    ruleMatchFieldLabel: 'Match field',
+    ruleMatchOperatorLabel: 'Deterministic operator',
+    ruleMatchPatternLabel: 'Match text',
+    ruleMatchPatternPlaceholder: 'e.g. UBER TRIP or NETFLIX',
+    ruleNoRegexHint: 'Case-insensitive exact string matching (zero regex).',
+    ruleDirectionLabel: 'Flow direction',
+    ruleMinAmountLabel: 'Min amount (optional)',
+    ruleMaxAmountLabel: 'Max amount (optional)',
+    ruleAmountOptionalHint: 'Leave at 0.00 for no amount restriction.',
+    ruleTargetCategoryLabel: 'Target category',
+    ruleCustomCategoryLabel: 'Custom category name',
+    ruleCustomCategoryPlaceholder: 'e.g. Digital Subscriptions',
+    ruleTargetCounterpartyLabel: 'Normalize counterparty (optional)',
+    ruleTargetCounterpartyPlaceholder: 'e.g. Uber, Netflix, iFood...',
+    ruleMarkTransferLabel: 'Flag as internal transfer',
+    ruleMarkTransferHint:
+      'Helps reconciliation identify internal movements between your own accounts.',
+    ruleVisibilityLabel: 'Workspace visibility',
+    ruleSaveCreateCta: 'Create rule',
+    ruleSaveEditCta: 'Save changes',
+    ruleSavingCta: 'Saving...',
+    errRuleName: 'Enter a name for this rule.',
+    errRulePattern: 'Enter the text pattern to match.',
+    errRuleCategory: 'Select or enter a target category.',
+    errRulePriority: 'Priority must be between 1 and 10,000.',
+    errRuleAmountBounds: 'Minimum amount cannot exceed maximum amount.',
+
+    subscriptionsTitle: 'Subscriptions Radar',
+    subscriptionsSubtitle:
+      'Automatically detects recurring charges, projects annualized costs, and alerts on silent price hikes.',
+    subscriptionsShowIgnored: 'Show ignored',
+    subscriptionsBadgeShort: 'R',
+    subscriptionsEmptyTitle: 'No recurring subscriptions detected yet',
+    subscriptionsEmptyBody:
+      'Once 2 or more periodic charges (weekly, monthly, or annual) from the same merchant appear in your ledger, they will surface here.',
+    subscriptionCadence: {
+      WEEKLY: 'Weekly',
+      MONTHLY: 'Monthly',
+      ANNUAL: 'Annual',
+    },
+    subscriptionStatus: {
+      SUGGESTED: 'Suggested',
+      CONFIRMED: 'Confirmed',
+      IGNORED: 'Ignored',
+      CANCELLED: 'Cancelled',
+    },
+    subscriptionNextDue: (dateText) => `Next expected: ${dateText}`,
+    subscriptionLastSeen: (dateText) => `Last seen: ${dateText}`,
+    subscriptionExpectedDay: (day) => `Typical day ${day}`,
+    subscriptionPriceHikeBadge: (deltaText) => `Price hike ${deltaText}`,
+    subscriptionAnnualLabel: 'year',
+    subscriptionPerCycleLabel: 'cycle',
+    subscriptionConfirmCta: 'Confirm',
+    subscriptionIgnoreCta: 'Ignore',
+    subscriptionCancelCta: 'Mark cancelled',
+    subscriptionUpdatedToast: (name) => `Subscription "${name}" updated.`,
+
+    budgetsTitle: 'Per-Category Rollover Budgets',
+    budgetsSubtitle:
+      'Set monthly category limits and enable rollover to carry unspent surplus into the next month.',
+    budgetsPrevMonthAria: 'Previous month',
+    budgetsNextMonthAria: 'Next month',
+    budgetsNewCta: 'New budget',
+    budgetsEditCta: 'Edit',
+    budgetsTotalSpentLabel: 'Total spent this month',
+    budgetsTotalLimitLabel: 'Total effective limit',
+    budgetsEmptyTitle: 'No category budgets configured yet',
+    budgetsEmptyBody:
+      'Set monthly limits for Food & Dining, Leisure, or Housing and optionally enable Rollover to carry positive unspent balances forward.',
+    budgetMonthlyBaseLabel: 'Base monthly limit',
+    budgetEffectiveLimitLabel: 'Effective limit',
+    budgetSpentLabel: 'Spent this month',
+    budgetRemainingLabel: 'Remaining',
+    budgetOverrunLabel: 'Over budget by',
+    budgetRolloverBadge: (carryoverText) => `+${carryoverText} rolled over`,
+    budgetRolloverEnabledTag: 'Rollover on',
+    budgetRolloverCapInline: (capText) => `Rollover cap: ${capText}`,
+    budgetOverLimitBadge: 'Over budget',
+    budgetModalCreateTitle: 'Configure Category Budget',
+    budgetModalEditTitle: 'Edit Category Budget',
+    budgetModalSubtitle:
+      'Category spending is computed automatically from deduplicated outflows.',
+    budgetCategoryLabel: 'Category',
+    budgetCustomCategoryLabel: 'Custom category',
+    budgetCustomCategoryPlaceholder: 'e.g. Subscriptions, Pets, Travel...',
+    budgetMonthlyLimitLabel: 'Monthly limit',
+    budgetRolloverToggleLabel: 'Enable Rollover (carry surplus)',
+    budgetRolloverToggleHint:
+      'Automatically adds unspent positive surplus from prior months to this month’s effective limit.',
+    budgetRolloverCapLabel: 'Maximum rollover cap (optional)',
+    budgetRolloverCapHint: 'Leave at 0.00 for uncapped positive carryover.',
+    budgetEffectiveFromLabel: 'Effective from month (YYYY-MM)',
+    budgetVisibilityLabel: 'Workspace visibility',
+    budgetSaveCta: 'Save budget',
+    budgetSavingCta: 'Saving...',
+    budgetSavedToast: (categoryLabel) => `Budget for "${categoryLabel}" saved successfully.`,
+    errBudgetCategory: 'Enter a valid category.',
+    errBudgetLimitPositive: 'Monthly limit must be greater than zero.',
+    errBudgetMonthFormat: 'Enter a valid month in YYYY-MM format.',
+
+    paydaySorter: {
+      bannerBadge: 'Smart Salary Sorter',
+      bannerHeadlinePrefix: 'Salary of',
+      bannerHeadlineSuffix: 'detected — Sort into your Buckets in 1 click?',
+      bannerSourceMeta: (accountName, dateText) => `Deposited to ${accountName} · ${dateText}`,
+      bannerMoreCount: (extraCount) =>
+        extraCount === 1 ? '+1 more pending deposit' : `+${extraCount} more pending deposits`,
+      sortNowCta: 'Sort now',
+      dismissCta: 'Dismiss',
+      dismissingCta: 'Dismissing...',
+      modalTitle: 'Sort Salary into Buckets',
+      modalSubtitle: (description, dateText) => `${description} · Received ${dateText}`,
+      sourceAccountLabel: 'Source account',
+      paydayDateLabel: 'Deposit date',
+      incomingAmountLabel: 'Detected amount',
+      prioritizeDriftLabel: 'Prioritize drift rebalancing',
+      prioritizeDriftHint:
+        'Automatically boosts under-allocated buckets toward target weights while conserving every cent.',
+      standardModeBadge: 'Standard target split',
+      driftModeBadge: 'Drift rebalance active',
+      allocationsHeading: 'Exact cent allocation per bucket',
+      driftUnderBadge: (pctText) => `Under ${pctText}`,
+      driftOverBadge: (pctText) => `Over ${pctText}`,
+      driftOnTargetBadge: 'On target',
+      targetWeightInline: (pctText) => `Target ${pctText}`,
+      adjustedWeightInline: (targetPct, effectivePct) => `Target ${targetPct} → ${effectivePct}`,
+      retainedInSourceBadge: 'Retained in source account',
+      unlinkedAccountBadge: 'Unlinked account',
+      totalConservationLabel: 'Exact conservation (100%)',
+      saveAsDefaultLabel: 'Save as monthly default',
+      saveAsDefaultHint:
+        'Remembers this drift preference for future salary deposits in this workspace.',
+      applyDistributionCta: 'Apply distribution',
+      applyingDistributionCta: 'Applying...',
+      noBucketsHint:
+        'Configure at least one allocation bucket (summing to 100%) to sort your salary automatically.',
+      configureBucketsCta: 'Configure Buckets',
+      appliedToast: (amountFormatted) =>
+        `Salary of ${amountFormatted} sorted into your Buckets successfully.`,
+      appliedReplayToast: (amountFormatted) =>
+        `Distribution of ${amountFormatted} confirmed (idempotent execution preserved).`,
+      dismissedToast: 'Salary sort suggestion dismissed.',
+    },
+
+    sankey: {
+      title: 'Interactive Cash-Flow Sankey',
+      subtitle:
+        'Trace how your income flows across expenses, card bills, reserves, and net savings — excluding internal transfers.',
+      period1m: '1m',
+      period3m: '3m',
+      period6m: '6m',
+      period12m: '12m',
+      periodSelectorAria: 'Select cash-flow Sankey period',
+      excludedTransfersBadge: (count) =>
+        count === 1
+          ? '1 internal transfer deduplicated'
+          : `${count} internal transfers deduplicated`,
+      zeroTransfersBadge: '0 duplicate internal transfers',
+      percentPrivacyLabel: '% Privacy',
+      percentPrivacyActiveTooltip:
+        'Currency amounts masked; percentage proportions remain visible.',
+      percentPrivacyGlobalHint:
+        'Global Privacy Mask is ON — monetary values remain hidden.',
+      percentPrivacyActiveBanner:
+        '% Privacy mode active: monetary amounts masked while exact percentage shares stay visible.',
+      totalInflowLabel: 'Total inflows',
+      totalOutflowLabel: 'Total outflows',
+      netSavingsLabel: 'Net savings',
+      savingsRateLabel: 'Savings rate',
+      colInflows: 'Sources',
+      colPool: 'Consolidated Income',
+      colDestinations: 'Destinations',
+      poolDefaultLabel: 'Consolidated Income',
+      netSavingsNodeLabel: 'Net Savings',
+      deficitNodeLabel: 'Period Deficit',
+      chartAria:
+        'Interactive Sankey diagram tracing income inflows through consolidated income into expense, card, reserve, and savings destinations',
+      emptyTitle: 'Not enough cash-flow activity yet',
+      emptyBody:
+        'Post income and expenses or import a bank statement for this period to visualize your money flow.',
+      loadingData: 'Computing cash flows...',
+      hoverInspectorPrompt: 'Hover any node or ribbon for details; click to drill down into the ledger.',
+      drillDownHint: 'Click to inspect transactions in Ledger',
+      openLedgerCta: 'Open Ledger',
+      nodeAria: (label, sharePct, amountText) => `${label}: ${sharePct} (${amountText})`,
+      linkAria: (source, target, sharePct) => `Flow from ${source} to ${target}: ${sharePct}`,
+      legendIncome: 'Income',
+      legendExpense: 'Expenses',
+      legendCard: 'Cards',
+      legendReserve: 'Reserves',
+      legendNetSavings: 'Net Savings',
+      legendDeficit: 'Deficit',
+    },
   },
 };

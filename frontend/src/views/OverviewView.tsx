@@ -1,25 +1,35 @@
 import {
   AlertTriangle,
   ArrowRight,
+  BellRing,
   Calculator,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   LayoutGrid,
   Plus,
   RefreshCw,
   ShoppingBag,
   Target,
+  Wallet,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '../api/client';
 import type {
   Account,
   AccountBalanceResponse,
+  ApplyPaydaySuggestionResponse,
   CashflowForecastResponse,
   CreditCardSummary,
   HomeModuleId,
   LedgerTransaction,
   ListBucketsResponse,
   ListGoalsResponse,
+  ListPaydaySuggestionsResponse,
+  PaydaySuggestionItem,
+  ReconciliationOverviewResponse,
 } from '../api/types';
 import { Badge, VisibilityBadge } from '../components/Badge';
 import { CardDeck } from '../components/CardDeck';
@@ -30,6 +40,15 @@ import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { useI18n } from '../i18n/I18nContext';
 import { computePercentInt } from '../lib/money';
+import {
+  alertSeverityTone,
+  formatProactiveAlert,
+  safeToSpendStatusTone,
+} from './reconciliation/helpers';
+import {
+  PaydaySorterModal,
+  PaydaySuggestionBanner,
+} from './reconciliation/PaydaySorterModal';
 
 export function OverviewView({
   onNavigate,
@@ -38,10 +57,17 @@ export function OverviewView({
   onNavigate: (tab: AppTab) => void;
   onOpenProfile: () => void;
 }) {
-  const { activeWorkspace, homeModules } = useAuth();
+  const { activeWorkspace, canWrite, homeModules } = useAuth();
   const { isPrivacyMasked } = usePrivacy();
-  const { t, formatCurrency, formatDate, formatMonthLabel, formatPercentFromBps, formatApiError } =
-    useI18n();
+  const {
+    locale,
+    t,
+    formatCurrency,
+    formatDate,
+    formatMonthLabel,
+    formatPercentFromBps,
+    formatApiError,
+  } = useI18n();
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [balancesByAccountId, setBalancesByAccountId] = useState<
@@ -53,8 +79,21 @@ export function OverviewView({
   const [bucketsData, setBucketsData] = useState<ListBucketsResponse | null>(null);
   const [goalsData, setGoalsData] = useState<ListGoalsResponse | null>(null);
   const [recentTransactions, setRecentTransactions] = useState<LedgerTransaction[]>([]);
+  const [reconciliationOverview, setReconciliationOverview] =
+    useState<ReconciliationOverviewResponse | null>(null);
+  const [paydayData, setPaydayData] = useState<ListPaydaySuggestionsResponse | null>(null);
+  const [activePaydaySuggestion, setActivePaydaySuggestion] =
+    useState<PaydaySuggestionItem | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [safeBreakdownExpanded, setSafeBreakdownExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toastMsg) return undefined;
+    const timer = window.setTimeout(() => setToastMsg(null), 7_000);
+    return () => window.clearTimeout(timer);
+  }, [toastMsg]);
 
   const loadOverview = useCallback(async () => {
     if (!activeWorkspace) {
@@ -63,13 +102,24 @@ export function OverviewView({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [accountsRes, cardsRes, forecastRes, txRes, bucketsRes, goalsRes] = await Promise.all([
+      const [
+        accountsRes,
+        cardsRes,
+        forecastRes,
+        txRes,
+        bucketsRes,
+        goalsRes,
+        reconRes,
+        paydayRes,
+      ] = await Promise.all([
         api.listAccounts({ workspace_id: activeWorkspace.id }),
         api.listCards({ workspace_id: activeWorkspace.id }),
         api.getCashflowForecast({ workspace_id: activeWorkspace.id, months: 6 }),
         api.listTransactions({ workspace_id: activeWorkspace.id, limit: 6, offset: 0 }),
         api.listBuckets({ workspace_id: activeWorkspace.id }),
         api.listGoals({ workspace_id: activeWorkspace.id }),
+        api.getReconciliationOverview(activeWorkspace.id).catch(() => null),
+        api.listPaydaySuggestions(activeWorkspace.id).catch(() => null),
       ]);
 
       setAccounts(accountsRes.accounts);
@@ -83,6 +133,8 @@ export function OverviewView({
       setRecentTransactions(txRes.transactions);
       setBucketsData(bucketsRes);
       setGoalsData(goalsRes);
+      setReconciliationOverview(reconRes);
+      setPaydayData(paydayRes);
 
       const quickAccounts = accountsRes.accounts.filter(
         (a) => a.type === 'ASSET' || a.type === 'LIABILITY',
@@ -692,6 +744,26 @@ export function OverviewView({
         </div>
       </div>
 
+      {toastMsg ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl border border-[#FFD8BF] bg-[#FFF0E6] px-4 py-3 text-xs font-medium text-[#9A3412]"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#D9480F]" />
+            <span>{toastMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            aria-label={t.common.closeModalAria}
+            className="rounded-lg p-1 opacity-75 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : null}
+
       {errorMsg ? (
         <div
           role="alert"
@@ -700,6 +772,240 @@ export function OverviewView({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
+      ) : null}
+
+      {/* Phase 6B: Contextual Salary Sorter Banner (renders ONLY when a PENDING salary deposit exists) */}
+      {paydayData && paydayData.suggestions.length > 0 ? (
+        <PaydaySuggestionBanner
+          workspaceId={activeWorkspace.id}
+          suggestions={paydayData.suggestions}
+          canWrite={canWrite}
+          onOpenModal={setActivePaydaySuggestion}
+          onDismissed={() => {
+            setToastMsg(t.intelligence.paydaySorter.dismissedToast);
+            void loadOverview();
+          }}
+          onError={setErrorMsg}
+        />
+      ) : null}
+
+      {/* Phase 6A: Calm Proactive Alerts Strip (renders ONLY when active alerts exist) */}
+      {reconciliationOverview && reconciliationOverview.alerts.length > 0 ? (
+        <section className="qg-card rounded-2xl p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BellRing className="h-4 w-4 text-[#FF5500]" />
+              <h2 className="font-display text-sm font-semibold text-[#111317]">
+                {t.intelligence.alertsStripTitle}
+              </h2>
+              <Badge tone="orange">
+                {t.intelligence.alertsCountBadge(reconciliationOverview.alerts.length)}
+              </Badge>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('intelligence')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF5500] transition-colors hover:text-[#D9480F]"
+            >
+              <span>{t.intelligence.safeToSpendOpenHubCta}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid gap-2.5 md:grid-cols-2">
+            {reconciliationOverview.alerts.map((alert) => {
+              const formatted = formatProactiveAlert(alert, {
+                t,
+                locale,
+                currency,
+                isPrivacyMasked,
+                formatCurrency,
+                formatPercentFromBps,
+              });
+              return (
+                <div
+                  key={alert.id}
+                  className={`flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
+                    alert.severity === 'HIGH'
+                      ? 'border-red-200 bg-[#FEF2F2]'
+                      : alert.severity === 'MEDIUM'
+                        ? 'border-amber-200 bg-amber-50'
+                        : 'border-[#FFD8BF] bg-[#FFF0E6]/50'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone={alertSeverityTone(alert.severity)}>
+                        {t.intelligence.alertSeverity[alert.severity]}
+                      </Badge>
+                      <span className="text-xs font-semibold text-[#111317]">
+                        {formatted.title}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#475569]">{formatted.detail}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(alert.target_tab)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#D9480F] transition-colors hover:border-[#FFD8BF] hover:bg-[#FFF0E6]"
+                  >
+                    <span>{formatted.actionLabel}</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Phase 6A: Calm "Livre para Gastar" (Safe-to-Spend) Expandable Breakdown Card */}
+      {reconciliationOverview?.safe_to_spend ? (
+        <section className="qg-card rounded-2xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E6] text-[#FF5500]">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-sm font-semibold text-[#111317]">
+                    {t.intelligence.safeToSpendTitle}
+                  </h2>
+                  <Badge
+                    tone={safeToSpendStatusTone(reconciliationOverview.safe_to_spend.status)}
+                  >
+                    {t.intelligence.safeToSpendStatus[
+                      reconciliationOverview.safe_to_spend.status
+                    ]}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#64748B]">
+                  {t.intelligence.safeToSpendSubtitle(
+                    formatMonthLabel(reconciliationOverview.safe_to_spend.month),
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="font-display text-2xl font-bold tracking-tight text-[#111317]">
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.safe_to_spend_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  colorize={reconciliationOverview.safe_to_spend.safe_to_spend_cents < 0}
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={safeBreakdownExpanded}
+                  onClick={() => setSafeBreakdownExpanded((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F9FAFC] px-3 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:border-[#FFD8BF] hover:bg-[#FFF0E6] hover:text-[#D9480F]"
+                >
+                  <span>
+                    {safeBreakdownExpanded
+                      ? t.intelligence.safeToSpendCollapseCta
+                      : t.intelligence.safeToSpendExpandCta}
+                  </span>
+                  {safeBreakdownExpanded ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('intelligence')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF5500] transition-colors hover:text-[#D9480F]"
+                >
+                  <span>{t.intelligence.safeToSpendOpenHubCta}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {safeBreakdownExpanded ? (
+            <div className="mt-4 grid gap-2.5 border-t border-[#F1F5F9] pt-4 sm:grid-cols-2 lg:grid-cols-6">
+              <div className="qg-well rounded-xl px-3.5 py-2.5">
+                <p className="text-[11px] text-[#64748B]">
+                  {t.intelligence.safeToSpendFormulaLiquid}
+                </p>
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.liquid_cash_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  className="mt-1 text-sm font-bold text-[#111317]"
+                />
+              </div>
+              <div className="qg-well rounded-xl px-3.5 py-2.5">
+                <p className="text-[11px] text-[#64748B]">
+                  − {t.intelligence.safeToSpendFormulaRecurring}
+                </p>
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.pending_recurring_bills_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  className="mt-1 text-sm font-semibold text-[#475569]"
+                />
+              </div>
+              <div className="qg-well rounded-xl px-3.5 py-2.5">
+                <p className="text-[11px] text-[#64748B]">
+                  − {t.intelligence.safeToSpendFormulaSubscriptions}
+                </p>
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.pending_subscriptions_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  className="mt-1 text-sm font-semibold text-[#475569]"
+                />
+              </div>
+              <div className="qg-well rounded-xl px-3.5 py-2.5">
+                <p className="text-[11px] text-[#64748B]">
+                  − {t.intelligence.safeToSpendFormulaCards}
+                </p>
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.open_card_statements_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  className="mt-1 text-sm font-semibold text-[#475569]"
+                />
+              </div>
+              <div className="qg-well rounded-xl px-3.5 py-2.5">
+                <p className="text-[11px] text-[#64748B]">
+                  − {t.intelligence.safeToSpendFormulaBuckets}
+                </p>
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.planned_bucket_contributions_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  className="mt-1 text-sm font-semibold text-[#475569]"
+                />
+              </div>
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 ${
+                  reconciliationOverview.safe_to_spend.safe_to_spend_cents < 0
+                    ? 'border-red-200 bg-[#FEF2F2]'
+                    : 'border-[#FFD8BF] bg-[#FFF0E6]'
+                }`}
+              >
+                <p
+                  className={`text-[11px] font-semibold ${
+                    reconciliationOverview.safe_to_spend.safe_to_spend_cents < 0
+                      ? 'text-[#DC2626]'
+                      : 'text-[#D9480F]'
+                  }`}
+                >
+                  = {t.intelligence.safeToSpendFormulaResult}
+                </p>
+                <MoneyAmount
+                  cents={reconciliationOverview.safe_to_spend.safe_to_spend_cents}
+                  currency={reconciliationOverview.safe_to_spend.currency}
+                  colorize={reconciliationOverview.safe_to_spend.safe_to_spend_cents < 0}
+                  className="mt-1 text-sm font-bold text-[#111317]"
+                />
+              </div>
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {renderedBlocks.length > 0 ? (
@@ -722,6 +1028,31 @@ export function OverviewView({
           </button>
         </div>
       )}
+
+      <PaydaySorterModal
+        isOpen={Boolean(activePaydaySuggestion)}
+        onClose={() => setActivePaydaySuggestion(null)}
+        workspaceId={activeWorkspace.id}
+        suggestion={activePaydaySuggestion}
+        rule={paydayData?.rule ?? null}
+        canWrite={canWrite}
+        onApplied={(result: ApplyPaydaySuggestionResponse, item: PaydaySuggestionItem) => {
+          const amountText = formatCurrency(item.amount_cents, item.currency, {
+            masked: isPrivacyMasked,
+          });
+          setToastMsg(
+            result.replayed
+              ? t.intelligence.paydaySorter.appliedReplayToast(amountText)
+              : t.intelligence.paydaySorter.appliedToast(amountText),
+          );
+          void loadOverview();
+        }}
+        onDismissed={() => {
+          setToastMsg(t.intelligence.paydaySorter.dismissedToast);
+          void loadOverview();
+        }}
+        onNavigateBuckets={() => onNavigate('buckets')}
+      />
     </div>
   );
 }

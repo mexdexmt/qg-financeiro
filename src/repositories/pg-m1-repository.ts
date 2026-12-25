@@ -12,6 +12,7 @@ import { createPgM6Repositories } from './pg-m6-repository';
 import { createPgM7Repositories } from './pg-m7-repository';
 import { createPgM8IamRepository } from './pg-m8-iam-repository';
 import { createPgM9OpenFinanceRepository } from './pg-m9-open-finance-repository';
+import { createPgM10ReconciliationRepository } from './pg-m10-reconciliation-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -332,6 +333,10 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
   const m7 = createPgM7Repositories(resolvePool);
   const m8 = createPgM8IamRepository(resolvePool);
   const m9 = createPgM9OpenFinanceRepository(resolvePool);
+  const m10 = createPgM10ReconciliationRepository(resolvePool, {
+    phase3b: m7,
+    buckets: m3.buckets,
+  });
 
   return {
     cards: m2.cards,
@@ -345,6 +350,7 @@ export function createPgM1Repositories(poolOrGetter: Pool | (() => Pool)): M1Rep
     phase3b: m7,
     iam: m8,
     openFinance: m9,
+    reconciliation: m10,
     auth: {
       async hasAnyUser(): Promise<boolean> {
         const result = await resolvePool().query<{ has_users: boolean }>(

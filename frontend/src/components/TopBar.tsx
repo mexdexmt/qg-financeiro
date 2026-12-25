@@ -83,6 +83,8 @@ export function TopBar({
         return t.navigation.buckets;
       case 'notes':
         return t.navigation.notes;
+      case 'intelligence':
+        return t.navigation.intelligence;
     }
   };
 
@@ -109,7 +111,7 @@ export function TopBar({
           {/* Center: Clean Minimalist Underlined Tabs (Desktop) */}
           <nav
             aria-label={t.navigation.ariaLabel}
-            className="hidden h-full items-center gap-1 lg:flex"
+            className="hidden h-full items-center gap-0.5 lg:flex"
           >
             {NAV_TABS.map((tab) => {
               const active = activeTab === tab.id;
@@ -119,7 +121,7 @@ export function TopBar({
                   type="button"
                   onClick={() => onSelectTab(tab.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative flex h-full items-center px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                  className={`relative flex h-full items-center px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
                     active
                       ? 'font-semibold text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -127,7 +129,7 @@ export function TopBar({
                 >
                   <span>{fullTabLabel(tab.id)}</span>
                   {active ? (
-                    <span className="absolute right-2.5 bottom-0 left-2.5 h-[2.5px] rounded-full bg-[var(--accent-primary)]" />
+                    <span className="absolute right-2 bottom-0 left-2 h-[2.5px] rounded-full bg-[var(--accent-primary)]" />
                   ) : null}
                 </button>
               );

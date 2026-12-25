@@ -11,6 +11,7 @@ import { createInMemoryM6Repositories } from './in-memory-m6-repository';
 import { createInMemoryM7Repositories } from './in-memory-m7-repository';
 import { createInMemoryM8IamRepository } from './in-memory-m8-iam-repository';
 import { createInMemoryM9OpenFinanceRepository } from './in-memory-m9-open-finance-repository';
+import { createInMemoryM10ReconciliationRepository } from './in-memory-m10-reconciliation-repository';
 import {
   computeNormalSideBalance,
   isExactNegationMultiset,
@@ -254,6 +255,23 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     appendAuditLog: m4.appendAuditLog,
   });
 
+  const m10 = createInMemoryM10ReconciliationRepository({
+    workspacesById,
+    accountsById,
+    transactionsById,
+    transactionIdByIdempotency,
+    getActiveMembershipSync,
+    m2Internal: m2.internalState,
+    forecast: m2.forecast,
+    buckets: m3.buckets,
+    goals: m3.goals,
+    getTransactionMetadata: m6.getTransactionMetadata,
+    ledgerMetadata: m6.phase3a.ledgerMetadata,
+    phase3b: m7,
+    openFinance: m9,
+    appendAuditLog: m4.appendAuditLog,
+  });
+
   return {
     cards: m2.cards,
     forecast: m2.forecast,
@@ -266,6 +284,7 @@ export function createInMemoryM1Repositories(): InMemoryM1Repositories {
     phase3b: m7,
     iam: m8,
     openFinance: m9,
+    reconciliation: m10,
     setCardArchived: m2.setCardArchived,
     getSecurityAuditLogs: m4.getSecurityAuditLogs,
     setInviteExpiresAt: m5.setInviteExpiresAt,

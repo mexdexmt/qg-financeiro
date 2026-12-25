@@ -13,6 +13,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { usePrivacy } from '../../context/PrivacyContext';
 import { useI18n } from '../../i18n/I18nContext';
 import { getTodayIsoDate } from '../../lib/dates';
+import { StatementPaymentWheel } from './StatementPaymentWheel';
 
 interface PayStatementModalProps {
   isOpen: boolean;
@@ -72,6 +73,18 @@ export function PayStatementModal({
 
   const resolvedPayCents = payFull ? statement.remaining_cents : amountCents;
 
+  const handleWheelChangeCents = (nextCents: number) => {
+    setErrorMsg(null);
+    const clamped = Math.max(0, Math.min(statement.remaining_cents, Math.trunc(nextCents)));
+    if (clamped >= statement.remaining_cents) {
+      setPayFull(true);
+      setAmountCents(0);
+    } else {
+      setPayFull(false);
+      setAmountCents(clamped);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -120,6 +133,7 @@ export function PayStatementModal({
       onClose={onClose}
       title={t.cards.payModalTitle(formatMonthLabel(statement.statement_month))}
       subtitle={t.cards.payModalSubtitle(card.name)}
+      maxWidthClass="max-w-2xl"
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {errorMsg ? (
@@ -191,6 +205,18 @@ export function PayStatementModal({
           )}
         </div>
 
+        {/* Phase 6B: Interactive Card Payment Wheel (270° Arc Dial + Live Revolving Interest) */}
+        <StatementPaymentWheel
+          cardId={card.id}
+          statementId={statement.id}
+          currency={card.currency}
+          statementTotalCents={statement.total_cents}
+          alreadyPaidCents={statement.paid_cents}
+          remainingDueCents={statement.remaining_cents}
+          proposedPaymentCents={resolvedPayCents}
+          onChangeProposedCents={handleWheelChangeCents}
+        />
+
         {/* Full vs Partial */}
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
@@ -233,8 +259,17 @@ export function PayStatementModal({
               id="pay-partial-amount"
               label={t.cards.partialAmountLabel}
               valueCents={amountCents}
-              onChangeCents={setAmountCents}
+              onChangeCents={(nextCents) => {
+                setErrorMsg(null);
+                if (nextCents >= statement.remaining_cents && statement.remaining_cents > 0) {
+                  setPayFull(true);
+                  setAmountCents(0);
+                } else {
+                  setAmountCents(nextCents);
+                }
+              }}
               currency={card.currency}
+              masked={isPrivacyMasked}
               required
               helperText={t.cards.maxRemainingHelper(
                 formatCurrency(statement.remaining_cents, card.currency, {
